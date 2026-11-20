@@ -171,7 +171,7 @@ public class MessageRepositoryHelper {
         return null;
     }
 
-    public static boolean isNoWaitSender4MessageTypeURL_SOAP_Ack_2_Operation(Integer pOperation_Id,  Logger messageSend_log) {
+    public static boolean isNoWaitSender4MessageTypeURL_SOAP_Ack_2_Operation(long Queue_Id, Integer pOperation_Id,  Logger messageSend_log) {
         // messageSend_log.info("isNoConfirmation4MessageTypeURL_SOAP_Ack_2_Operation[" + MessageType.AllMessageType.size() + "]:" + pOperation_Id);
         MessageTypeVO messageTypeVO;
         //int Interface_Id=0;
@@ -182,11 +182,11 @@ public class MessageRepositoryHelper {
             {
                 String isNoWait4Sender = messageTypeVO.getURL_SOAP_Ack();
                 if ( isNoWait4Sender != null ) {
-                    messageSend_log.info("NoWait4Sender on MessageTypeURL_SOAP_Ack_2_Operation: found [{}] for {}", isNoWait4Sender, pOperation_Id);
+                    messageSend_log.info("[{}] NoWait4Sender on MessageTypeURL_SOAP_Ack_2_Operation: found [{}] for {}", Queue_Id, isNoWait4Sender, pOperation_Id);
                     return isNoWait4Sender.equalsIgnoreCase("NoWait4Sender");
                 }
                 else {
-                    messageSend_log.info("NoWait4Sender on MessageTypeURL_SOAP_Ack_2_Operation: found as NULL for Operation_Id={}, return false", pOperation_Id);
+                    messageSend_log.info("[{}] NoWait4Sender on MessageTypeURL_SOAP_Ack_2_Operation: found as NULL for Operation_Id={}, return false", Queue_Id, pOperation_Id);
                     return false;
                 }
             }
@@ -367,9 +367,10 @@ public class MessageRepositoryHelper {
         return MessageTemplateVOkey;
     }
 
-    public static int look4MessageTemplateVO_2_Perform( int Operation_Id,
-                                                  int MsgDirection_Id,
-                                                  String  SubSys_Cod  , Logger messageSend_log) {
+    public static int look4MessageTemplateVO_2_Perform( long Queue_Id,
+                                                        int Operation_Id,
+                                                        int MsgDirection_Id,
+                                                        String  SubSys_Cod, Logger messageSend_log) {
         int Template_Id=-1;
         int Template_All_Id=-1;
         int Template_4_Direction_Id=-1;
@@ -391,7 +392,7 @@ public class MessageRepositoryHelper {
         }
 
         if ( Type_Id < 0) {
-            messageSend_log.error("Operation[{}] is not found in any MessageType", Operation_Id);
+            messageSend_log.error("[{}] Operation[{}] is not found in any MessageType", Queue_Id, Operation_Id);
             return Template_Id;
         }
         for (int i = 0; i < MessageTemplate.AllMessageTemplate.size(); i++) {
@@ -441,9 +442,9 @@ public class MessageRepositoryHelper {
         if ( Template_4_Direction_Id >= 0 ) Template_Id = Template_4_Direction_Id;
         if ( Template_4_Direction_SubSys_Id >= 0 ) Template_Id = Template_4_Direction_SubSys_Id;
         if ( Template_Id >= 0 )
-            messageSend_log.info("Итого, используем [{}]: Template_Id={}", Template_Id, MessageTemplate.AllMessageTemplate.get(Template_Id).getTemplate_Id());
+            messageSend_log.info("[{}] Итого, используем [{}]: Template_Id={}", Queue_Id, Template_Id, MessageTemplate.AllMessageTemplate.get(Template_Id).getTemplate_Id());
         else
-            messageSend_log.error("Итого, получаем Template_Id=[{}]: значит, не нашли", Template_Id);
+            messageSend_log.error("[{}] Итого, получаем Template_Id=[{}]: значит, не нашли", Queue_Id, Template_Id);
 
         return Template_Id;
 

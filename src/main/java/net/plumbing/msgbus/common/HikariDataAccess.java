@@ -45,12 +45,16 @@ public class HikariDataAccess {
 
         hikariConfig.setUsername( Username );
         hikariConfig.setPassword( Password );
-        hikariConfig.setLeakDetectionThreshold(TimeUnit.MINUTES.toMillis(5));
-        hikariConfig.setConnectionTimeout(TimeUnit.SECONDS.toMillis(30));
-        hikariConfig.setValidationTimeout(TimeUnit.MINUTES.toMillis(1));
-        hikariConfig.setIdleTimeout(TimeUnit.MINUTES.toMillis(5));
-        hikariConfig.setMaxLifetime(TimeUnit.MINUTES.toMillis(10));
 
+        hikariConfig.setLeakDetectionThreshold(TimeUnit.MINUTES.toMillis(5));
+
+        hikariConfig.setConnectionTimeout(TimeUnit.SECONDS.toMillis(30));
+        hikariConfig.setValidationTimeout(TimeUnit.SECONDS.toMillis(10));
+
+        hikariConfig.setIdleTimeout(TimeUnit.MINUTES.toMillis(5));
+        hikariConfig.setMaxLifetime(TimeUnit.MINUTES.toMillis(60));
+
+        hikariConfig.setAutoCommit(false);
         hikariConfig.setMaximumPoolSize(100);
         hikariConfig.setMinimumIdle(10);
           if ( connectionUrl.indexOf("oracle") > 0 )
@@ -58,13 +62,19 @@ public class HikariDataAccess {
           else
         hikariConfig.setConnectionTestQuery("SELECT 1 ");
         hikariConfig.setPoolName("MessageCP");
+        // Свойства PostgreSQL JDBC (pgjdbc)
+        hikariConfig.addDataSourceProperty("preparedStatementCacheQueries", "512");
+        hikariConfig.addDataSourceProperty("preparedStatementCacheMiB", "16");
+        hikariConfig.addDataSourceProperty("prepareThreshold", "2");
 
+        /* -- это свойства MySQL
         hikariConfig.addDataSourceProperty("dataSource.cachePrepStmts", "true");
         hikariConfig.addDataSourceProperty("dataSource.prepStmtCacheSize", "500");
         hikariConfig.addDataSourceProperty("dataSource.prepStmtCacheSqlLimit", "4096");
         hikariConfig.addDataSourceProperty("dataSource.useServerPrepStmts", "true");
-        hikariConfig.addDataSourceProperty("dataSource.autoCommit", "false");
-        ServletApplication.AppThead_log.info("Try make DataSourcePool: {} as {} , Class.forName:{}", connectionUrl, Username, ClassforName);
+        hikariConfig.addDataSourceProperty("dataSource.autoCommit", "false");*/
+
+        ServletApplication.AppThead_log.info("Try make hikari DataSourcePool: {} as {} , Class.forName:{}", connectionUrl, Username, ClassforName);
         HikariDataSource dataSource = new HikariDataSource(hikariConfig);
         //HikariPool hikariPool = new HikariPool(hikariConfig);
         DataSourcePoolMetadata = new HikariDataSourcePoolMetadata(dataSource);

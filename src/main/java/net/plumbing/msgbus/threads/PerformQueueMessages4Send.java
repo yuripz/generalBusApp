@@ -53,11 +53,11 @@ public class PerformQueueMessages4Send {
         //XSLTErrorListener = new xlstErrorListener();
         //XSLTErrorListener.setXlstError_Log( MessageSend_Log );
 
-        MessageSend_Log.info("{} [{}] ищем Шаблон под оперрацию ({}), с учетом системы приёмника MsgDirection_Id={}, SubSys_Cod ={}", Queue_Direction, Queue_Id, Operation_Id, MsgDirection_Id, SubSys_Cod);
+        MessageSend_Log.info("[{}] {}  ищем Шаблон под оперрацию ({}), с учетом системы приёмника MsgDirection_Id={}, SubSys_Cod ={}", Queue_Id, Queue_Direction,  Operation_Id, MsgDirection_Id, SubSys_Cod);
 
         // ищем Шаблон под оперрацию, с учетом системы приёмника MessageRepositoryHelper.look4MessageTemplateVO_2_Perform
-        int Template_Id = MessageRepositoryHelper.look4MessageTemplateVO_2_Perform(Operation_Id, MsgDirection_Id, SubSys_Cod, MessageSend_Log);
-        MessageSend_Log.info("{} [{}]  Шаблон под оперрацию ={}", Queue_Direction, Queue_Id, Template_Id);
+        int Template_Id = MessageRepositoryHelper.look4MessageTemplateVO_2_Perform(Queue_Id, Operation_Id, MsgDirection_Id, SubSys_Cod, MessageSend_Log);
+        MessageSend_Log.info("[{}]  {}  Шаблон под оперрацию ={}", Queue_Id, Queue_Direction,  Template_Id);
 
         if ( Template_Id < 0 ) {
             theadDataAccess.doUPDATE_MessageQueue_Out2ErrorOUT(messageQueueVO , "Не нашли шаблон обработки сообщения для комбинации: Идентификатор системы[" + MsgDirection_Id + "] Код подсистемы[" + SubSys_Cod + "]", MessageSend_Log);
@@ -79,7 +79,7 @@ public class PerformQueueMessages4Send {
         if ( MsgDirectionVO_Key >= 0 )
             MessageSend_Log.info("[{}] MsgDirectionVO  getDb_pswd={}{}", Queue_Id, MessageDirections.AllMessageDirections.get(MsgDirectionVO_Key).getDb_pswd(), MessageDirections.AllMessageDirections.get(MsgDirectionVO_Key).LogMessageDirections());
         else {
-            MessageSend_Log.error("{} [{}] Не нашли систему-приёмник для пары[{}][{}]", Queue_Direction, Queue_Id, MsgDirection_Id, SubSys_Cod);
+            MessageSend_Log.error("[{}] {}  Не нашли систему-приёмник для пары[{}][{}]", Queue_Id, Queue_Direction, MsgDirection_Id, SubSys_Cod);
             if ( theadDataAccess.doUPDATE_MessageQueue_Out2ErrorOUT(messageQueueVO, "Не нашли систему-приёмник для пары[" + MsgDirection_Id + "][" + SubSys_Cod + "]", MessageSend_Log) < 0 )
             {   // ConcurrentQueue.addMessageQueueVO2queue(  messageQueueVO, messageQueueVO.getMsg_Type(), String.valueOf(messageQueueVO.getQueue_Id()),  monitoringQueueVO, MessageSend_Log);
                 return -11L;
@@ -106,13 +106,13 @@ public class PerformQueueMessages4Send {
         switch (Queue_Direction){
             case XMLchars.DirectOUT:
                 // читаем их БД тело XML
-                MessageSend_Log.info("{} [{}] зачитывем из БД тело XML, IsDebugged={}", Queue_Direction, Queue_Id, Message.MessageTemplate4Perform.getIsDebugged());
+                MessageSend_Log.info("[{}] {} зачитывем из БД тело XML, IsDebugged={}", Queue_Id, Queue_Direction, Message.MessageTemplate4Perform.getIsDebugged());
                 MessageUtils.ReadMessageDetai4Send( theadDataAccess, Queue_Id, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessageSend_Log);
                 if ( Message.MessageTemplate4Perform.getMessageXSD() != null )
                 { boolean is_Message_OUT_Valid;
                     is_Message_OUT_Valid = TestXMLByXSD( Message.XML_MsgOUT.toString(), Message.MessageTemplate4Perform.getMessageXSD(), Message.MsgReason, MessageSend_Log );
                     if ( ! is_Message_OUT_Valid ) {
-                        MessageSend_Log.error(" [{}] validateXMLSchema: message `{}` is not valid for XSD`{}`", Queue_Id, Message.XML_MsgOUT.toString(), Message.MessageTemplate4Perform.getMessageXSD());
+                        MessageSend_Log.error("[{}] validateXMLSchema: message `{}` is not valid for XSD`{}`", Queue_Id, Message.XML_MsgOUT.toString(), Message.MessageTemplate4Perform.getMessageXSD());
                         MessageUtils.ProcessingOut2ErrorOUT(  messageQueueVO,   Message,  theadDataAccess,
                                 "validateXMLSchema: message {" + Message.XML_MsgOUT.toString() + "} is not valid for XSD {" + Message.MessageTemplate4Perform.getMessageXSD() + "}" ,
                                 null ,  MessageSend_Log);

@@ -52,11 +52,21 @@ public class ExtSystemDataAccess {
         if ((Password !=null ) && (! Password.isEmpty()))
         hikariConfig.setPassword( Password );
 
-        hikariConfig.setLeakDetectionThreshold(TimeUnit.MINUTES.toMillis(5));
+        /*hikariConfig.setLeakDetectionThreshold(TimeUnit.MINUTES.toMillis(5));
         hikariConfig.setConnectionTimeout(TimeUnit.SECONDS.toMillis(30));
         hikariConfig.setValidationTimeout(TimeUnit.MINUTES.toMillis(1));
         hikariConfig.setIdleTimeout(TimeUnit.MINUTES.toMillis(5));
-        hikariConfig.setMaxLifetime(TimeUnit.MINUTES.toMillis(10));
+        hikariConfig.setMaxLifetime(TimeUnit.MINUTES.toMillis(10));*/
+
+        hikariConfig.setLeakDetectionThreshold(TimeUnit.MINUTES.toMillis(5));
+
+        hikariConfig.setConnectionTimeout(TimeUnit.SECONDS.toMillis(30));
+        hikariConfig.setValidationTimeout(TimeUnit.SECONDS.toMillis(10));
+
+        hikariConfig.setIdleTimeout(TimeUnit.MINUTES.toMillis(5));
+        hikariConfig.setMaxLifetime(TimeUnit.MINUTES.toMillis(60));
+
+        hikariConfig.setAutoCommit(false);
 
         hikariConfig.setMaximumPoolSize(30);
         hikariConfig.setMinimumIdle(10);
@@ -67,11 +77,17 @@ public class ExtSystemDataAccess {
                 hikariConfig.setConnectionTestQuery("SELECT 1 from dual");
             else hikariConfig.setConnectionTestQuery("SELECT 1 ");
 
-            hikariConfig.addDataSourceProperty("dataSource.cachePrepStmts", "true");
-            hikariConfig.addDataSourceProperty("dataSource.prepStmtCacheSize", "500");
-            hikariConfig.addDataSourceProperty("dataSource.prepStmtCacheSqlLimit", "4096");
-            hikariConfig.addDataSourceProperty("dataSource.useServerPrepStmts", "true");
-            hikariConfig.addDataSourceProperty("dataSource.autoCommit", "false");
+            // Свойства PostgreSQL JDBC (pgjdbc)
+            hikariConfig.addDataSourceProperty("preparedStatementCacheQueries", "256");
+            hikariConfig.addDataSourceProperty("preparedStatementCacheMiB", "8");
+            hikariConfig.addDataSourceProperty("prepareThreshold", "2");
+
+        /* -- это свойства MySQL
+        hikariConfig.addDataSourceProperty("dataSource.cachePrepStmts", "true");
+        hikariConfig.addDataSourceProperty("dataSource.prepStmtCacheSize", "500");
+        hikariConfig.addDataSourceProperty("dataSource.prepStmtCacheSqlLimit", "4096");
+        hikariConfig.addDataSourceProperty("dataSource.useServerPrepStmts", "true");
+        hikariConfig.addDataSourceProperty("dataSource.autoCommit", "false");*/
         } //    dataSource.autoCommit" и для Престо Unrecognized connection property 'dataSource.autoCommit
 
         ServletApplication.AppThead_log.info( "ExtSystemDataAccess: try make DataSourcePool: " + connectionUrl + " as " + Username + " , Class.forName:" + ClassforName);

@@ -63,7 +63,7 @@ public class PerfotmInputMessages {
         //MessegeReceive_Log.info(Queue_Direction + " [" + Queue_Id + "] ищем Шаблон под операцию (" + Operation_Id + "), с учетом системы приёмника MsgDirection_Id=" + MsgDirection_Id + ", SubSys_Cod =" + SubSys_Cod);
 
         // ищем Шаблон под оперрацию, с учетом системы приёмника MessageRepositoryHelper.look4MessageTemplateVO_2_Perform
-        int Template_Id = MessageRepositoryHelper.look4MessageTemplateVO_2_Perform(Operation_Id, MsgDirection_Id, SubSys_Cod, MessegeReceive_Log);
+        int Template_Id = MessageRepositoryHelper.look4MessageTemplateVO_2_Perform(Queue_Id, Operation_Id, MsgDirection_Id, SubSys_Cod, MessegeReceive_Log);
         MessegeReceive_Log.info("[{}] `{}` look4MessageTemplateVO_2_Perform Шаблон под операцию ({}), с учетом системы приёмника MsgDirection_Id={}, SubSys_Cod ={} : вернул Template_Id={}", Queue_Id, Queue_Direction, Operation_Id, MsgDirection_Id, SubSys_Cod, Template_Id);
 
         //MessegeReceive_Log.info(Queue_Direction + " [" + Queue_Id + "]  Шаблон под оперрацию =" + Template_Id);
@@ -94,7 +94,7 @@ public class PerfotmInputMessages {
         if ( Message.MessageTemplate4Perform.getIsDebugged() )
             MessegeReceive_Log.info("[{}] признак `NoConfirmation` для операции {} is {}", Queue_Id, messageQueueVO.getOperation_Id(), is_NoConfirmation);
         boolean is_NoWait4Sender = // Признак на типе сообщения, что несмотря на наличие связанного сообщения, обработка Sender-ом будет асинхронная и ждать не нужно!
-                MessageRepositoryHelper.isNoWaitSender4MessageTypeURL_SOAP_Ack_2_Operation(messageQueueVO.getOperation_Id(), MessegeReceive_Log);
+                MessageRepositoryHelper.isNoWaitSender4MessageTypeURL_SOAP_Ack_2_Operation(Queue_Id, messageQueueVO.getOperation_Id(), MessegeReceive_Log);
         if ( Message.MessageTemplate4Perform.getIsDebugged() )
             MessegeReceive_Log.info("[{}] признак `NoWait4Sender` для операции {} is {}", Queue_Id, messageQueueVO.getOperation_Id(), is_NoWait4Sender);
 

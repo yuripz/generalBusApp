@@ -51,7 +51,7 @@ public class RestAPI_ReceiveTask {
         }
 ;
         // ищем Шаблон под оперрацию, с учетом системы приёмника MessageRepositoryHelper.look4MessageTemplateVO_2_Perform
-        MessageOperationTemplateVOkey = MessageRepositoryHelper.look4MessageTemplateVO_2_Perform(MessageOperationId,
+        MessageOperationTemplateVOkey = MessageRepositoryHelper.look4MessageTemplateVO_2_Perform( 0L, MessageOperationId,
                 MessageDirections.AllMessageDirections.get(MsgDirectionVO_Key).getMsgDirection_Id(),
                 MessageDirections.AllMessageDirections.get(MsgDirectionVO_Key).getSubsys_Cod(),
                 RestAPI_Receive_Log);
