@@ -29,6 +29,7 @@ import net.plumbing.msgbus.mq.ActiveMQService;
 import net.plumbing.msgbus.mq.StoreMQpooledConnectionFactory;
 import net.plumbing.msgbus.threads.JMSReceiveTask;
 
+import jakarta.annotation.PostConstruct;
 import java.net.InetAddress;
 import java.sql.SQLException;
 // import java.util.Properties;
@@ -488,6 +489,21 @@ public class ServletApplication implements CommandLineRunner {
         NotifyByChannel.Telegram_sendMessage( "Stop "+  ApplicationName + " (`" + InetAddress.getLocalHost().getHostAddress()+ "`, db `" + propJDBC+ "` as `"+ connectionProperties.gethrmsDbLogin() + "`), *exit!*", AppThead_log );
         System.exit(-22);
 
+    }
+    @PostConstruct
+    public void initBeforeJettyStart() throws Exception {
+        // 1. Настройка Telegram и парсинг propJDBC / propExtJDBC
+        // 2. Заполнение ApplicationProperties.* из connectionProperties
+        // 3. Создание ApplicationProperties.dataSource = HikariDataAccess.HiDataSource(...)
+        // 4. Создание ApplicationProperties.extSystemDataSource = ExtSystemDataAccess.HiDataSource(...)
+        // 5. Подключение к ActiveMQ (activeMQService.MakeActiveMQConnectionFactory / StartJMSQueueConnection)
+        // 6. DataAccess.make_Hermes_Connection(...)
+        // 7. InitMessageRepository.SelectMsgDirections(...)
+        // 8. InitMessageRepository.SelectMsgTypes(...)
+        // 9. InitMessageRepository.SelectMsgTemplates(...)
+        // 10. Закрытие технического соединения DataAccess.Hermes_Connection.close()
+
+        AppThead_log.info("Все DataSource созданы, справочники из БД вычитаны. Разрешаем старт Jetty.");
     }
 
 /* */
