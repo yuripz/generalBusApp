@@ -20,7 +20,6 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
 
-import javax.xml.transform.TransformerException;
 import javax.xml.xpath.XPathExpressionException;
 
 @Component
@@ -42,8 +41,8 @@ public class MessageReceiveTask
    // @Scheduled(initialDelay = 100, fixedRate = 1000)
     public Long  ProcessInputMessage(Integer Interface_id , MessageDetails Message, // контейнер сообщения для обработкиMessage.XML_MsgInput - заполнен входящими данными <Envelope/>
                                      int MessageTemplateVOkey, // индекс интерфейсного Шаблона
-                                     boolean isDebugged) {
-
+                                     boolean isInterfaceDebugged) {
+        /// boolean is_Interface
         XSLTErrorListener = new xlstErrorListener();
 
         StringBuilder ConvXMLuseXSLTerr = new StringBuilder(); ConvXMLuseXSLTerr.setLength(0); ConvXMLuseXSLTerr.trimToSize();
@@ -58,7 +57,7 @@ public class MessageReceiveTask
         this.theadDataAccess = new TheadDataAccess();
         // Установаливем " соединение" , что бы зачитывать очередь
         //  theadDataAccess.setDbSchema( ApplicationProperties.HrmsSchema ); - перенесён в make_Hikari_Connection(), что бы не забылось нигде!
-        if ( isDebugged )
+        if ( isInterfaceDebugged )
             MessegeReceive_Log.info("Установаливем `соединение`, что бы зачитывать очередь: [{}] user:{}; passwd:{} Schema: {}.",
                     ApplicationProperties.HrmsPoint, ApplicationProperties.hrmsDbLogin, ApplicationProperties.hrmsDbPasswd, ApplicationProperties.HrmsSchema);
         theadDataAccess.make_Hikari_Connection(
@@ -73,17 +72,17 @@ public class MessageReceiveTask
             return -2L;
         }
         // MessageTemplateVOkey - Шаблон интерфейса (на основе входного URL)
-        if ( isDebugged )
+        if ( isInterfaceDebugged )
             MessegeReceive_Log.info("{}: check content of Interface Template by MessageTemplateVOkey 4 getEnvelopeInXSLT(`{}`)", Queue_Direction, MessageTemplateVOkey);
         try {
             if ( MessageTemplateVOkey >= 0 )
             // Парсим входной запрос и формируем XML-Document !
             XMLutils.makeClearRequest(Message, MessageTemplateVOkey,
-                        ConvXMLuseXSLTerr, isDebugged,
+                        ConvXMLuseXSLTerr, isInterfaceDebugged,
                     MessegeReceive_Log);
             else
                 XMLutils.makeClearRequest(Message, -1,
-                        ConvXMLuseXSLTerr, isDebugged,
+                        ConvXMLuseXSLTerr, isInterfaceDebugged,
                         MessegeReceive_Log);
         }
         catch (Exception e) {
@@ -97,7 +96,7 @@ public class MessageReceiveTask
                    return -1L;
 
         }
-        if ( isDebugged )
+        if ( isInterfaceDebugged )
             MessegeReceive_Log.info("Clear request: `{}` MessageTemplateVOkey 4 getEnvelopeInXSLT()={}", Message.XML_MsgClear.toString(), MessageTemplateVOkey);
 
         // Создаем запись в таблице-очереди  select ARTX_PROJ.MESSAGE_QUEUE_SEQ.NEXTVAL ...
@@ -106,16 +105,17 @@ public class MessageReceiveTask
             Message.MsgReason.append("Ошибка на приёме сообщения, не удалось сохранить заголовок сообщения в БД - MakeNewMessage_Queue return: ").append(Queue_Id);
             return -3L;
         }
-        // MessegeReceive_Log.info(" isDebugged ?:(" + isDebugged + ") theadDataAccess.doINSERT_QUEUElog(" + Queue_Id.toString() + ") ");
+        // MessegeReceive_Log.info("  ?:(" +  + ") theadDataAccess.doINSERT_QUEUElog(" + Queue_Id.toString() + ") ");
         Message.ROWID_QUEUElog=null; Message.Queue_Id = Queue_Id;
-        if ( isDebugged )
+        if ( isInterfaceDebugged )
             Message.ROWID_QUEUElog = theadDataAccess.doINSERT_QUEUElog( Queue_Id , Message.XML_MsgInput, MessegeReceive_Log );
 
 
         if ( MessageTemplateVOkey >= 0 )
-        {  // Получаем Шаблон формирования заголовка для этого интерфейса HeaderInXSLT
+        {  // Получаем Шаблон формирования заголовка для этого ИНТЕРФЕЙСА HeaderInXSLT
             String MessageXSLT_4_HeaderIn = MessageTemplate.AllMessageTemplate.get( MessageTemplateVOkey ).getHeaderInXSLT();
-            if ( isDebugged )
+
+            if ( isInterfaceDebugged )
                 MessegeReceive_Log.info(" [{}] {} MessageXSLT_4_HeaderIn= MessageTemplate.AllMessageTemplate.get{{}}", Queue_Id, Queue_Direction  ,MessageXSLT_4_HeaderIn);
             // При наличии в шаблоне интерфейса файла преобразования HeaderInXSLT,
             //  к исходному запросу(SOAP-Envelope) с удаленной информацией о NameSpace
@@ -137,12 +137,12 @@ public class MessageReceiveTask
                                                 ConvXMLuseXSLTerr,
                                                 // XSLTErrorListener,
                                                 MessegeReceive_Log,
-                                                isDebugged
+                                                isInterfaceDebugged
                                                 )
                             //.substring(XMLchars.xml_xml.length()) // НЕ берем после <?xml version="1.0" encoding="UTF-8"?>, Property.OMIT_XML_DECLARATION = "yes"
                     );
-                    //if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                    if ( isDebugged )
+                    //if ( Message.MessageTemplate4Perform.get() )
+                    if ( isInterfaceDebugged )
                         MessegeReceive_Log.info( " [{}] {} после XSLT=:{{}}", Queue_Id, Queue_Direction, Message.Soap_HeaderRequest.toString());
                     if ( Message.Soap_HeaderRequest.toString().equals(XMLchars.nanXSLT_Result) ) {
                         MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess, "В результате XSLT преобразования получен пустой заголовок из (" + Message.XML_MsgClear.toString() + ")",
@@ -188,7 +188,7 @@ public class MessageReceiveTask
                         System.err.println("Queue_Id [" + messageQueueVO.getQueue_Id() + "]  Exception");
                         e.printStackTrace();
                         MessegeReceive_Log.error("[" + messageQueueVO.getQueue_Id() + "]" + "Soap_HeaderRequest2messageQueueVO: (" +  Message.XML_MsgClear.toString() + ") fault " + sStackTrace.strInterruptedException(e));
-                        Message.MsgReason.append("Ошибка при получении необходимых значений из заголовка, полученного в сообщении: " + Queue_Direction + ", fault: " + sStackTrace.strInterruptedException(e));
+                        Message.MsgReason.append("Ошибка при получении необходимых значений из заголовка, полученного в сообщении: " + Queue_Direction + ", fault: ").append(sStackTrace.strInterruptedException(e));
 
                         MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
                                 "Ошибка при получении необходимых значений из заголовка, полученного в сообщении: " + Message.XML_MsgClear.toString(),
@@ -219,8 +219,8 @@ public class MessageReceiveTask
                 } catch (Exception e) {
                     System.err.println("Queue_Id [" + messageQueueVO.getQueue_Id() + "]  Exception");
                     e.printStackTrace();
-                    MessegeReceive_Log.error("[" + messageQueueVO.getQueue_Id() + "]" + "Soap_HeaderRequest2messageQueueVO: (" +  Message.XML_MsgClear.toString() + ") fault " + sStackTrace.strInterruptedException(e));
-                    Message.MsgReason.append("Ошибка при получении необходимых значений из заголовка, полученного в сообщении: " + Queue_Direction + ", fault: " + sStackTrace.strInterruptedException(e));
+                    MessegeReceive_Log.error("[{}] Soap_HeaderRequest2messageQueueVO: ({}) fault {}", messageQueueVO.getQueue_Id(), Message.XML_MsgClear.toString(), sStackTrace.strInterruptedException(e));
+                    Message.MsgReason.append("Ошибка при получении необходимых значений из заголовка, полученного в сообщении: " + Queue_Direction + ", fault: ").append(sStackTrace.strInterruptedException(e));
 
                     MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
                             "Ошибка при получении необходимых значений из заголовка, полученного в сообщении: " + Message.XML_MsgClear.toString(),
@@ -231,8 +231,8 @@ public class MessageReceiveTask
                 }
             }
             else {
-                MessegeReceive_Log.error("[" + messageQueueVO.getQueue_Id() + "]" + "Soap_XMLDocument2messageQueueVO: (" +  Message.XML_MsgClear.toString() + ") fault " );
-                Message.MsgReason.append("Не был найдет элемент 'Context' - Ошибка при получении необходимых значений из заголовка, построенного XSLT из сообщения (: " + Message.XML_MsgClear.toString() + ")" );
+                MessegeReceive_Log.error("[{}] Soap_XMLDocument2messageQueueVO: ({}) fault ", messageQueueVO.getQueue_Id(), Message.XML_MsgClear.toString());
+                Message.MsgReason.append("Не был найдет элемент 'Context' - Ошибка при получении необходимых значений из заголовка, построенного XSLT из сообщения (: ").append(Message.XML_MsgClear.toString()).append(")");
 
                 MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
                         "Не был найдет элемент 'Context' - Ошибка при получении необходимых значений из заголовка, полученного в сообщении: " + Message.XML_MsgClear.toString(),
@@ -245,13 +245,13 @@ public class MessageReceiveTask
         Message.XML_MsgResponse.setLength(0); Message.XML_MsgResponse.trimToSize();
             // создание Http-клиента перенеено в PerfotmInputMessagesюperformMessage()
 
-        PerfotmInputMessages Perfotmer = new PerfotmInputMessages();
+        PerformInputMessages Perfotmer = new PerformInputMessages();
         Message.ReInitMessageDetails() ; // sslContext, httpClientBuilder, null, ApiRestHttpClient );
             try {
 
                 // Обрабатываем сообщение!
                 Function_Result = Perfotmer.performMessage(Message, messageQueueVO, theadDataAccess,
-                                                             ConvXMLuseXSLTerr,  MessegeReceive_Log );
+                                                             ConvXMLuseXSLTerr,  isInterfaceDebugged, MessegeReceive_Log );
 
         }
         catch (Exception e) {

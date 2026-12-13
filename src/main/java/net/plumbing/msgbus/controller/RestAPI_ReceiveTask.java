@@ -31,7 +31,7 @@ public class RestAPI_ReceiveTask {
     public Long  ProcessRestAPIMessage(Integer Interface_id , MessageDetails Message, // контейнер сообщения для обработкиMessage.XML_MsgInput - заполнен входящими данными <Envelope/>
                                        int MessageOperationId, // номер операции, получаем из заголовка
                                        // int MessageTemplateVOkey, // индекс интерфейсного Шаблона
-                                       boolean isDebugged) {
+                                       boolean isInterfaceDebugged) {
 
         XSLTErrorListener = new xlstErrorListener();
         StringBuilder ConvXMLuseXSLTerr = new StringBuilder(); ConvXMLuseXSLTerr.setLength(0); ConvXMLuseXSLTerr.trimToSize();
@@ -78,7 +78,7 @@ public class RestAPI_ReceiveTask {
         try {
                 XMLutils.makeMessageDetailsRestApi(Message, EnvelopeInXSLT,
                         MessageOperationTemplateVOkey, ConvXMLuseXSLTerr,
-                         isDebugged,
+                         isInterfaceDebugged,
                          RestAPI_Receive_Log);
         }
         catch (Exception e) {
@@ -92,7 +92,7 @@ public class RestAPI_ReceiveTask {
                 return -1L;
 
         }
-        if ( isDebugged )
+        if ( isInterfaceDebugged )
             RestAPI_Receive_Log.info("`{}` Clear request:{}", Queue_Direction, Message.XML_MsgClear.toString());
 
         MessageQueueVO messageQueueVO = new MessageQueueVO();
@@ -101,7 +101,7 @@ public class RestAPI_ReceiveTask {
         this.theadDataAccess = new TheadDataAccess();
         // Установаливем " соединение" , что бы зачитывать очередь
         //  theadDataAccess.setDbSchema( ApplicationProperties.HrmsSchema ); - перенесён в make_Hikari_Connection(), что бы не забылось нигде!
-        if ( isDebugged )
+        if ( isInterfaceDebugged )
             RestAPI_Receive_Log.info("Установаливем соединение с БД, что бы зачитывать очередь: [{}] user:{}; passwd:{}.",
                                       ApplicationProperties.HrmsPoint, ApplicationProperties.hrmsDbLogin, ApplicationProperties.hrmsDbPasswd);
         theadDataAccess.make_Hikari_Connection(
@@ -123,7 +123,7 @@ public class RestAPI_ReceiveTask {
             return -3L;
         }
         Message.ROWID_QUEUElog=null; Message.Queue_Id = Queue_Id;
-        if ( isDebugged )
+        if ( isInterfaceDebugged )
             Message.ROWID_QUEUElog = theadDataAccess.doINSERT_QUEUElog( Queue_Id , Message.XML_MsgInput, RestAPI_Receive_Log );
 
         try { // Парсим заголовок - получаем атрибуты messageQueueVO для сохранения в БД
@@ -148,7 +148,7 @@ public class RestAPI_ReceiveTask {
                 messageQueueVO.setOutQueue_Id( Queue_Id.toString() );
                 messageQueueVO.setMsg_Reason( MessageType.AllMessageType.get(MessageTypeVO_Key).getMsg_Type() + "() Ok." );
 
-                if ( isDebugged )
+                if ( isInterfaceDebugged )
                     RestAPI_Receive_Log.info("[{}] Нашли по ({}) Msg_Type =`{}`,  Msg_Type_ow=`{}`", Queue_Id, MessageTypeVO_Key,
                                             MessageType.AllMessageType.get(MessageTypeVO_Key).getMsg_Type(), MessageType.AllMessageType.get(MessageTypeVO_Key).getMsg_Type_own());
             }
@@ -161,7 +161,7 @@ public class RestAPI_ReceiveTask {
         catch (Exception e) {
             System.err.println( "Queue_Id["+ messageQueueVO.getQueue_Id() + "]  Exception" );
             System.err.println( sStackTrace.strInterruptedException( e ) );
-            RestAPI_Receive_Log.error(Queue_Direction + " fault: [" + messageQueueVO.getQueue_Id() + "]" + "Soap_HeaderRequest2messageQueueVO: " + sStackTrace.strInterruptedException(e));
+            RestAPI_Receive_Log.error("[{}] fault: `{}` Soap_HeaderRequest2messageQueueVO: {}", messageQueueVO.getQueue_Id(), Queue_Direction, sStackTrace.strInterruptedException(e));
             Message.MsgReason.append("Ошибка при получении необходимых значений из заголовка, fault: ").append(sStackTrace.strInterruptedException(e));
 
             MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
@@ -191,11 +191,11 @@ public class RestAPI_ReceiveTask {
                             ConvXMLuseXSLTerr,
                             XSLTErrorListener,
                             RestAPI_Receive_Log,
-                            isDebugged
+                            isInterfaceDebugged
                             ).substring(XMLchars.xml_xml.length()) // берем после <?xml version="1.0" encoding="UTF-8"?>
                     );
-                    //if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                    if ( isDebugged )
+                    //if ( Message.MessageTemplate4Perform.getisInterfaceDebugged() )
+                    if ( isInterfaceDebugged )
                         RestAPI_Receive_Log.info(Queue_Direction + " [" + Queue_Id + "] после XSLT=:{" + Message.Soap_HeaderRequest.toString() + "}");
                     if ( Message.Soap_HeaderRequest.toString().equals(XMLchars.nanXSLT_Result) ) {
                         MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess, "В результате XSLT преобразования получен пустой заголовок из (" + Message.XML_MsgClear.toString() + ")",
@@ -269,13 +269,13 @@ public class RestAPI_ReceiveTask {
 
         Message.XML_MsgResponse.setLength(0); Message.XML_MsgResponse.trimToSize();
 
-        PerfotmInputMessages Perfotmer = new PerfotmInputMessages();
+        PerformInputMessages Perfotmer = new PerformInputMessages();
         Message.ReInitMessageDetails() ; // sslContext, httpClientBuilder, null, ApiRestHttpClient );
         try {
 
             // Обрабатываем сообщение!
             Function_Result = Perfotmer.performMessage(Message, messageQueueVO, theadDataAccess,
-                                                       ConvXMLuseXSLTerr,  RestAPI_Receive_Log );
+                                                       ConvXMLuseXSLTerr, isInterfaceDebugged,  RestAPI_Receive_Log );
 
         }
         catch (Exception e) {

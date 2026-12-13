@@ -7,7 +7,7 @@ import net.plumbing.msgbus.common.json.JSONObject;
 import net.plumbing.msgbus.common.json.XML;
 import net.plumbing.msgbus.common.sStackTrace;
 import net.plumbing.msgbus.common.xlstErrorListener;
-import net.plumbing.msgbus.controller.PerfotmInputMessages;
+import net.plumbing.msgbus.controller.PerformInputMessages;
 import net.plumbing.msgbus.model.MessageDetails;
 //import net.plumbing.msgbus.mq.JMS_MessageDirection_MQConnectionFactory;
 import net.plumbing.msgbus.telegramm.NotifyByChannel;
@@ -30,7 +30,7 @@ import net.plumbing.msgbus.threads.utils.XMLutils;
 
 
 import jakarta.jms.*;
-import javax.xml.transform.TransformerException;
+
 import javax.xml.xpath.XPathExpressionException;
 import java.net.InetAddress;
 import java.sql.SQLException;
@@ -612,13 +612,13 @@ public void run()   {
 
         Message.XML_MsgResponse.setLength(0); Message.XML_MsgResponse.trimToSize();
             // создание Http-клиента перенеено в PerfotmInputMessagesюperformMessage()
-        PerfotmInputMessages Perfotmer = new PerfotmInputMessages();
+        PerformInputMessages Perfotmer = new PerformInputMessages();
         Message.ReInitMessageDetails() ; // sslContext, httpClientBuilder, null, ApiRestHttpClient );
         try {
 
             // Обрабатываем сообщение!
             Function_Result = Perfotmer.performMessage(Message, messageQueueVO, theadDataAccess,
-                                                       ConvXMLuseXSLTerr,  MessegeReceive_Log );
+                                                       ConvXMLuseXSLTerr, false,  MessegeReceive_Log );
 
         }
         catch (Exception e) {

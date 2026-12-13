@@ -269,7 +269,7 @@ public class MessageTemplate4Perform {
         this.HeaderXSLT_processor = messageTemplateVO.getHeaderXSLT_processor() ;
         this.HeaderXSLT_xsltCompiler = messageTemplateVO.getHeaderXSLT_xsltCompiler()  ;
 
-            this.ConfigExecute = messageTemplateVO.getConfigExecute();
+        this.ConfigExecute = messageTemplateVO.getConfigExecute();
             if (this.ConfigExecute != null) {
                 Properties properties=new Properties();
                 this.isDebugged=false;
@@ -279,7 +279,7 @@ public class MessageTemplate4Perform {
                     //проходимся по всем ключам и печатаем все их значения на консоль
 
                     for (String key : properties.stringPropertyNames()) {
-                         MessageTemplate_Log.info( "[" + Queue_Id + "]" + "ConfigExecute Property[" + key +"]=[" + properties.getProperty(key) + "]" );
+                        MessageTemplate_Log.info("[{}] MessageTemplate4Perform: ConfigExecute Property[{}]=[{}]", Queue_Id, key, properties.getProperty(key));
                         if ( key.equals(PropNameExeMetod) ) this.PropExeMetodExecute = properties.getProperty(key);
                         if ( key.equals(PropNameShortRetryCount)) this.ShortRetryCount = Integer.valueOf(properties.getProperty(key) );
                         if ( key.equals(PropNameShortRetryInterval)) this.ShortRetryInterval = Integer.valueOf(properties.getProperty(key) );
@@ -295,7 +295,7 @@ public class MessageTemplate4Perform {
                                     ( properties.getProperty(key).equalsIgnoreCase("TRUE") )
                             )
                             {
-                                MessageTemplate_Log.info( "[" + Queue_Id + "]" + "PropPreemptive Property[" + key +"]=[" + properties.getProperty(key) + "]" );
+                                MessageTemplate_Log.info("[{}] MessageTemplate4Perform: PropPreemptive Property[{}]=[{}]", Queue_Id, key, properties.getProperty(key));
                                 this.isPreemptive=true;
                             }
                         }
@@ -316,7 +316,7 @@ public class MessageTemplate4Perform {
                         if ( key.equals(ProprNameReplacement)) this.PropReplacement = properties.getProperty(key).trim();
                         if ( key.equals(PropNameSOAPAction_11)) {
                             this.SOAPAction = properties.getProperty(key);
-                            MessageTemplate_Log.info( "[" + Queue_Id + "]" + "PropNameSOAPAction Property[" + key +"]=[" + properties.getProperty(key) + "]" );
+                            MessageTemplate_Log.info("[{}] MessageTemplate4Perform: PropNameSOAPAction Property[{}]=[{}]", Queue_Id, key, properties.getProperty(key));
                         }
                         if ( key.equals(PropDebug) ) {
                            //   MessageTemplate_Log.info( "[" + Queue_Id + "]" + "PropDebug Property[" + key +"]=[" + properties.getProperty(key) + "]" );
@@ -342,7 +342,7 @@ public class MessageTemplate4Perform {
                                     ( properties.getProperty(key).equalsIgnoreCase("TRUE") )
                             )
                             {
-                                MessageTemplate_Log.info( "[" + Queue_Id + "]" + "PropExtSystemAccess Property[" + key +"]=[" + properties.getProperty(key) + "]" );
+                                MessageTemplate_Log.info("[{}] MessageTemplate4Perform: PropExtSystemAccess Property[{}]=[{}]", Queue_Id, key, properties.getProperty(key));
                                 this.isExtSystemAccess=true;
                             }
                         }
@@ -389,7 +389,7 @@ public class MessageTemplate4Perform {
                                     ( properties.getProperty(key).equalsIgnoreCase("TRUE") )
                             )
                             {
-                                MessageTemplate_Log.info( "[" + Queue_Id + "]" + "PreemptivePostExec Property[" + key +"]=[" + properties.getProperty(key) + "]" );
+                                MessageTemplate_Log.info("[{}] MessageTemplate4Perform: PreemptivePostExec Property[{}]=[{}]", Queue_Id, key, properties.getProperty(key));
                                 this.isPreemptivePostExec=true;
                             }
                         }
@@ -405,7 +405,7 @@ public class MessageTemplate4Perform {
                                     ( properties.getProperty(key).equalsIgnoreCase("TRUE") )
                             )
                             {
-                                MessageTemplate_Log.info( "[" + Queue_Id + "]" + "PropExtSystemAccess 4 PostExec Property[" + key +"]=[" + properties.getProperty(key) + "]" );
+                                MessageTemplate_Log.info("[{}] MessageTemplate4Perform: PropExtSystemAccess 4 PostExec Property[{}]=[{}]", Queue_Id, key, properties.getProperty(key));
                                 this.isExtSystemAccessPostExec=true;
                             }
                         }
@@ -463,18 +463,18 @@ public class MessageTemplate4Perform {
     public  String getSOAPAction() { return this. SOAPAction; }
     public  String getEndPointUrl() { return this.EndPointUrl; }
     public boolean getIsDebugged() {
-        // TODO: this.isDebugged=true; -- для Документирования
-        //return true;
+        //  this.isDebugged=true; -- для облегчения процесса Документирования
+        //  return true;
         return this.isDebugged;
     }
     public boolean getIsExtSystemAccess() {
-        // TODO: this.isExtSystemAccess=true; -- для Документирования
-        //return true;
+        //  this.isExtSystemAccess=true; -- для облегчения процесса Документирования
+        //  return true;
         return this.isExtSystemAccess;
     }
     // isExtSystemAccessPostExec
     public boolean getIsExtSystemAccessPostExec() {
-        // TODO: this.isExtSystemAccessPostExec=true; -- для Документирования
+        // this.isExtSystemAccessPostExec=true; -- для облегчения процесса Документирования
         //return true;
         return this.isExtSystemAccessPostExec;
     }

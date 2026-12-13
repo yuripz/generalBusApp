@@ -16,7 +16,6 @@ import org.slf4j.Logger;
 import net.plumbing.msgbus.common.ApplicationProperties;
 import net.plumbing.msgbus.common.XMLchars;
 import net.plumbing.msgbus.common.sStackTrace;
-import net.plumbing.msgbus.common.xlstErrorListener;
 import net.plumbing.msgbus.mq.PerformTextMessageJMSQueue;
 import net.plumbing.msgbus.mq.StoreMQpooledConnectionFactory;
 
@@ -29,14 +28,13 @@ import java.time.Duration;
 //import java.io.IOException;
 import jakarta.jms.JMSException;
 import javax.net.ssl.SSLContext;
-import javax.xml.transform.TransformerException;
 
 import net.plumbing.msgbus.threads.utils.MessageHttpSend;
 
 import net.plumbing.msgbus.threads.utils.MessageUtils;
 
 
-public class PerfotmInputMessages {
+public class PerformInputMessages {
 
     //private DefaultHttpClient client=null;
     //private CloseableHttpClient httpClient=null;
@@ -50,7 +48,7 @@ public class PerfotmInputMessages {
 
     // private Security endpointProperties;
 
-    public  long performMessage(MessageDetails Message, MessageQueueVO messageQueueVO, TheadDataAccess theadDataAccess,  StringBuilder ConvXMLuseXSLTerr, Logger MessegeReceive_Log) {
+    public  long performMessage(MessageDetails Message, MessageQueueVO messageQueueVO, TheadDataAccess theadDataAccess,  StringBuilder ConvXMLuseXSLTerr, boolean isInterfaceDebugged, Logger MessageReceive_Log) {
         // 1. Получаем шаблон обработки для MessageQueueVO
         String SubSys_Cod = messageQueueVO.getSubSys_Cod();
         int MsgDirection_Id = messageQueueVO.getMsgDirection_Id();
@@ -60,52 +58,59 @@ public class PerfotmInputMessages {
         String Queue_Direction = messageQueueVO.getQueue_Direction();
 
         int Function_Result = 0;
-        //MessegeReceive_Log.info(Queue_Direction + " [" + Queue_Id + "] ищем Шаблон под операцию (" + Operation_Id + "), с учетом системы приёмника MsgDirection_Id=" + MsgDirection_Id + ", SubSys_Cod =" + SubSys_Cod);
+        //MessageReceive_Log.info(Queue_Direction + " [" + Queue_Id + "] ищем Шаблон под операцию (" + Operation_Id + "), с учетом системы приёмника MsgDirection_Id=" + MsgDirection_Id + ", SubSys_Cod =" + SubSys_Cod);
 
-        // ищем Шаблон под оперрацию, с учетом системы приёмника MessageRepositoryHelper.look4MessageTemplateVO_2_Perform
-        int Template_Id = MessageRepositoryHelper.look4MessageTemplateVO_2_Perform(Queue_Id, Operation_Id, MsgDirection_Id, SubSys_Cod, MessegeReceive_Log);
-        MessegeReceive_Log.info("[{}] `{}` look4MessageTemplateVO_2_Perform Шаблон под операцию ({}), с учетом системы приёмника MsgDirection_Id={}, SubSys_Cod ={} : вернул Template_Id={}", Queue_Id, Queue_Direction, Operation_Id, MsgDirection_Id, SubSys_Cod, Template_Id);
+        // ищем Шаблон под операцию, с учетом системы приёмника MessageRepositoryHelper.look4MessageTemplateVO_2_Perform
+        int Template_Id = MessageRepositoryHelper.look4MessageTemplateVO_2_Perform(Queue_Id, Operation_Id, MsgDirection_Id, SubSys_Cod, MessageReceive_Log);
+        MessageReceive_Log.info("[{}] `{}` look4MessageTemplateVO_2_Perform Шаблон под операцию ({}), с учетом системы приёмника MsgDirection_Id={}, SubSys_Cod ={} : вернул Template_Id={}", Queue_Id, Queue_Direction, Operation_Id, MsgDirection_Id, SubSys_Cod, Template_Id);
 
-        //MessegeReceive_Log.info(Queue_Direction + " [" + Queue_Id + "]  Шаблон под оперрацию =" + Template_Id);
+        //MessageReceive_Log.info(Queue_Direction + " [" + Queue_Id + "]  Шаблон под операцию =" + Template_Id);
 
         if ( Template_Id < 0 ) {
             String pMessage_Reason = "Не нашли шаблон обработки сообщения тип=" + Operation_Id + ", для комбинации: Идентификатор системы[" + MsgDirection_Id + "] Код подсистемы[" + SubSys_Cod + "]";
             theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, pMessage_Reason,
-                    3101, MessegeReceive_Log);
+                    3101, MessageReceive_Log);
             Message.MsgReason.append("[").append(Queue_Id).append("] "); Message.MsgReason.append( pMessage_Reason);
             return -15L;
         }
 
-        int messageTypeVO_Key = MessageRepositoryHelper.look4MessageTypeVO_2_Perform(Operation_Id, MessegeReceive_Log);
+        int messageTypeVO_Key = MessageRepositoryHelper.look4MessageTypeVO_2_Perform(Operation_Id, MessageReceive_Log);
         if ( messageTypeVO_Key < 0 ) {
-            MessegeReceive_Log.error("[{}] MessageRepositoryHelper.look4MessageTypeVO_2_Perform: Не нашли тип сообщения для Operation_Id=[{}]", Queue_Id, Operation_Id);
-            theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Не нашли тип сообщения для Operation_Id=[" + Operation_Id + "]", 3102, MessegeReceive_Log);
+            MessageReceive_Log.error("[{}] MessageRepositoryHelper.look4MessageTypeVO_2_Perform: Не нашли тип сообщения для Operation_Id=[{}]", Queue_Id, Operation_Id);
+            theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Не нашли тип сообщения для Operation_Id=[" + Operation_Id + "]", 3102, MessageReceive_Log);
             return -17L;
         }
 
         Message.MessageTemplate4Perform = new MessageTemplate4Perform(MessageTemplate.AllMessageTemplate.get(Template_Id),
                 Queue_Id,
-                MessegeReceive_Log
+                MessageReceive_Log
         );
+        if ( !isInterfaceDebugged) {  // На интерфейсе Debug == off, но на конкретном потоке он может быть включен 
+            if (( Message.MessageTemplate4Perform.getIsDebugged() ) // Debug == on на конкретном потоке
+                && (Message.ROWID_QUEUElog == null ) // записи входящего события в журнал не было
+              )
+                Message.ROWID_QUEUElog = theadDataAccess.doINSERT_QUEUElog( Queue_Id , Message.XML_MsgInput, MessageReceive_Log );
+        }
+
         if ( Message.MessageTemplate4Perform.getIsDebugged() )
-            MessegeReceive_Log.info("[{}] MessageTemplate4Perform[{}", Queue_Id, Message.MessageTemplate4Perform.printMessageTemplate4Perform());
+            MessageReceive_Log.info("[{}] MessageTemplate4Perform[{}", Queue_Id, Message.MessageTemplate4Perform.printMessageTemplate4Perform());
         boolean is_NoConfirmation = // Признак на типе сообщения, что Confirmation формируется в памяти, messageDetails.XML_MsgConfirmation
-                MessageRepositoryHelper.isNoConfirmation4MessageTypeURL_SOAP_Ack_2_Operation(messageQueueVO.getOperation_Id(), MessegeReceive_Log);
+                MessageRepositoryHelper.isNoConfirmation4MessageTypeURL_SOAP_Ack_2_Operation(messageQueueVO.getOperation_Id(), MessageReceive_Log);
         if ( Message.MessageTemplate4Perform.getIsDebugged() )
-            MessegeReceive_Log.info("[{}] признак `NoConfirmation` для операции {} is {}", Queue_Id, messageQueueVO.getOperation_Id(), is_NoConfirmation);
+            MessageReceive_Log.info("[{}] признак `NoConfirmation` для операции {} is {}", Queue_Id, messageQueueVO.getOperation_Id(), is_NoConfirmation);
         boolean is_NoWait4Sender = // Признак на типе сообщения, что несмотря на наличие связанного сообщения, обработка Sender-ом будет асинхронная и ждать не нужно!
-                MessageRepositoryHelper.isNoWaitSender4MessageTypeURL_SOAP_Ack_2_Operation(Queue_Id, messageQueueVO.getOperation_Id(), MessegeReceive_Log);
+                MessageRepositoryHelper.isNoWaitSender4MessageTypeURL_SOAP_Ack_2_Operation(Queue_Id, messageQueueVO.getOperation_Id(), MessageReceive_Log);
         if ( Message.MessageTemplate4Perform.getIsDebugged() )
-            MessegeReceive_Log.info("[{}] признак `NoWait4Sender` для операции {} is {}", Queue_Id, messageQueueVO.getOperation_Id(), is_NoWait4Sender);
+            MessageReceive_Log.info("[{}] признак `NoWait4Sender` для операции {} is {}", Queue_Id, messageQueueVO.getOperation_Id(), is_NoWait4Sender);
 
         switch (Queue_Direction){
             case XMLchars.DirectNEWIN:
 
                 if ( Message.MessageTemplate4Perform.getMessageXSD() != null )
                 { boolean is_Message_OUT_Valid =
-                    XMLutils.TestXMLByXSD( Queue_Id,  Message.XML_Request_Method.toString(), Message.MessageTemplate4Perform.getMessageXSD(), Message.MsgReason, MessegeReceive_Log );
+                    XMLutils.TestXMLByXSD( Queue_Id,  Message.XML_Request_Method.toString(), Message.MessageTemplate4Perform.getMessageXSD(), Message.MsgReason, MessageReceive_Log );
                     if ( ! is_Message_OUT_Valid ) {
-                        MessegeReceive_Log.error("[{}] validateXMLSchema: message ({}) is not valid for XSD {}", Queue_Id, Message.XML_Request_Method.toString(), Message.MessageTemplate4Perform.getMessageXSD());
+                        MessageReceive_Log.error("[{}] validateXMLSchema: message ({}) is not valid for XSD {}", Queue_Id, Message.XML_Request_Method.toString(), Message.MessageTemplate4Perform.getMessageXSD());
 
                         theadDataAccess.doUPDATE_MessageQueue_Temp2ErrIN(Queue_Id,
                                 messageQueueVO.getOperation_Id(),
@@ -113,11 +118,11 @@ public class PerfotmInputMessages {
                                 messageQueueVO.getMsg_Type(), messageQueueVO.getMsg_Type_own(),
                                 Message.MsgReason.toString(),
                                 0L,
-                                MessegeReceive_Log);
+                                MessageReceive_Log);
 
                         MessageUtils.ProcessingIn2ErrorIN(  messageQueueVO,   Message,  theadDataAccess,
                                 "validateXMLSchema: message " + Message.MsgReason.toString() + " XSD" + Message.MessageTemplate4Perform.getMessageXSD() ,
-                                null ,  MessegeReceive_Log);
+                                null ,  MessageReceive_Log);
                         // Считаем, что виноват клиент
                         return 13L;
                     }
@@ -128,27 +133,27 @@ public class PerfotmInputMessages {
                 if ( ( !is_NoConfirmation ) ||  Message.MessageTemplate4Perform.getIsDebugged() )
                 // сохраняем входящее - распарсенный по-строчно <Tag><VALUE>
                 Function_Result = MessageUtils.SaveMessage4Input(
-                         theadDataAccess,  Queue_Id,  Message,  messageQueueVO , MessegeReceive_Log) ;
+                         theadDataAccess,  Queue_Id,  Message,  messageQueueVO , MessageReceive_Log) ;
                 else Function_Result =0;
 
                 if( Function_Result < 0 ) {
                     MessageUtils.ProcessingIn2ErrorIN(  messageQueueVO, Message,  theadDataAccess,
-                            "Не удалось сохранить содержимое сообщения в твблицу очереди:"  + " " + Message.XML_MsgClear.toString()  ,
-                            null ,  MessegeReceive_Log);
+                            "Не удалось сохранить содержимое сообщения в таблицу очереди:"  + " " + Message.XML_MsgClear.toString()  ,
+                            null ,  MessageReceive_Log);
                     return -19L;
                 }
                 try {
-                    if ( MessageUtils.ProcessingIn_setIN(messageQueueVO,  theadDataAccess, MessegeReceive_Log) < 0 ) {
-                        Message.MsgReason.append("Не удалось сохранить заголовок сообщения в твблицу очереди");
+                    if ( MessageUtils.ProcessingIn_setIN(messageQueueVO,  theadDataAccess, MessageReceive_Log) < 0 ) {
+                        Message.MsgReason.append("Не удалось сохранить заголовок сообщения в таблицу очереди");
                         return -21L;
                     }
                 }  catch (Exception e_setIN) {
-                    MessegeReceive_Log.error("Не удалось сохранить заголовок сообщения в твблицу очереди: ProcessingIn_setIN fault {}", e_setIN.getMessage());
-                    System.err.println("ProcessingIn_setIN[" + Queue_Id + "] problen: "+ e_setIN.getMessage()); //e_setIN.printStackTrace();
-                    MessegeReceive_Log.error( "Не удалось сохранить заголовок сообщения в твблицу очереди:");
+                    MessageReceive_Log.error("Не удалось сохранить заголовок сообщения в таблицу очереди: ProcessingIn_setIN fault {}", e_setIN.getMessage());
+                    System.err.println("ProcessingIn_setIN[" + Queue_Id + "] problem: "+ e_setIN.getMessage()); //e_setIN.printStackTrace();
+                    MessageReceive_Log.error( "Не удалось сохранить заголовок сообщения в таблицу очереди:");
                     MessageUtils.ProcessingIn2ErrorIN(  messageQueueVO, Message,  theadDataAccess,
-                            "Не удалось сохранить заголовок сообщения в твблицу очереди:"  + e_setIN.getMessage() + " " + Message.XML_MsgClear.toString()  ,
-                            e_setIN ,  MessegeReceive_Log);
+                            "Не удалось сохранить заголовок сообщения в таблицу очереди:"  + e_setIN.getMessage() + " " + Message.XML_MsgClear.toString()  ,
+                            e_setIN ,  MessageReceive_Log);
                     return -23L;
                 }
 
@@ -160,7 +165,7 @@ public class PerfotmInputMessages {
                     //--------------------------------------------------
                     if (Message.MessageTemplate4Perform.getIsDebugged()) {
                         if  ( Message.MessageTemplate4Perform.getPropJavaMethodName() != null)
-                            MessegeReceive_Log.info("[{}] getPropJavaMethodName({})", Queue_Id, Message.MessageTemplate4Perform.getPropJavaMethodName());
+                            MessageReceive_Log.info("[{}] getPropJavaMethodName({})", Queue_Id, Message.MessageTemplate4Perform.getPropJavaMethodName());
 
                     }
                     if  ( Message.MessageTemplate4Perform.getPropJavaMethodName() != null)
@@ -168,49 +173,49 @@ public class PerfotmInputMessages {
                     { String JavaMethodName = Message.MessageTemplate4Perform.getPropJavaMethodName();
                         int resultSQL = 0;
                         if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                            MessegeReceive_Log.info("[{}] try CustomJavaMethods for ({})", Queue_Id, JavaMethodName);
+                            MessageReceive_Log.info("[{}] try CustomJavaMethods for ({})", Queue_Id, JavaMethodName);
                         switch (JavaMethodName) {
                             case "GetConfig_Text_Template":
-                               resultSQL = CustomJavaMethods.GetConfig_Text_Template(  messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, MessegeReceive_Log);
+                               resultSQL = CustomJavaMethods.GetConfig_Text_Template(  messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, MessageReceive_Log);
                                break;
                             case "GetConfig_Entry_Template":
-                                resultSQL = CustomJavaMethods.GetConfig_Entrys_Template(  messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.GetConfig_Entrys_Template(  messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, MessageReceive_Log);
                                 break;
                             case "GetRequest_Confirmation4Message":
-                                resultSQL = CustomJavaMethods.GetRequest_Confirmation4Message(  messageQueueVO, Message, theadDataAccess, MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.GetRequest_Confirmation4Message(  messageQueueVO, Message, theadDataAccess, MessageReceive_Log);
                                 break;
                                 //
                             case "GetRequest_Body4Message":
-                                resultSQL = CustomJavaMethods.GetRequest_Body4Message(  messageQueueVO, Message, theadDataAccess, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.GetRequest_Body4Message(  messageQueueVO, Message, theadDataAccess, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                                 break;
                             case "GetDBConfigEntry":
-                                resultSQL = CustomJavaMethods.GetDBConfigEntry(  messageQueueVO, Message, MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.GetDBConfigEntry(  messageQueueVO, Message, MessageReceive_Log);
                                 break;
 
                             case "UserRequestExit_4_RestartApplication":
-                                resultSQL = CustomJavaMethods.UserRequestExit(  messageQueueVO, Message, MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.UserRequestExit(  messageQueueVO, Message, MessageReceive_Log);
                                 break;
 
                             case "GetResponse4MessageQueueLog":
-                                resultSQL = CustomJavaMethods.GetResponse4MessageQueueLog( messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.GetResponse4MessageQueueLog( messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                                 break;
 
                             case "GetRequest4MessageQueueLog":
-                                resultSQL = CustomJavaMethods.GetRequest4MessageQueueLog( messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.GetRequest4MessageQueueLog( messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                                 break;
                             case "MessageTemplates_SaveConfig" :
-                                resultSQL = CustomJavaMethods.MessageTemplates_SaveConfig(  messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.MessageTemplates_SaveConfig(  messageQueueVO, Message, theadDataAccess, ApplicationProperties.HrmsSchema, MessageReceive_Log);
                                 break;
                             case "SaveRequest4MessageQueue":
-                                resultSQL = CustomJavaMethods.SaveRequest_4_MessageQueue(  messageQueueVO, Message, theadDataAccess, MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.SaveRequest_4_MessageQueue(  messageQueueVO, Message, theadDataAccess, MessageReceive_Log);
                                 break;
 
                             case "ReplaceConfirmation4MessageQueue":
-                                resultSQL = CustomJavaMethods.ReplaceConfirmation_4_MessageQueue(  messageQueueVO, Message, theadDataAccess, MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.ReplaceConfirmation_4_MessageQueue(  messageQueueVO, Message, theadDataAccess, MessageReceive_Log);
                                 break;
 
                             case "GetRequest_TextLog4Message":
-                                resultSQL = CustomJavaMethods.GetRequest_TextLog4Message( messageQueueVO, Message, theadDataAccess, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                                resultSQL = CustomJavaMethods.GetRequest_TextLog4Message( messageQueueVO, Message, theadDataAccess, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                                 break;
                             default:
                                 Message.MsgReason.append(" попытка вызова незарегистрированного в системе Java метода:` ");
@@ -221,18 +226,18 @@ public class PerfotmInputMessages {
                         }
                         if (resultSQL != 0) {
 
-                            MessegeReceive_Log.error("[{}] Ошибка CustomJavaMethods:{}, {}", Queue_Id, resultSQL, Message.MsgReason.toString());
+                            MessageReceive_Log.error("[{}] Ошибка CustomJavaMethods:{}, {}", Queue_Id, resultSQL, Message.MsgReason.toString());
                             theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id,"Ошибка GetConfig_Text_Template: " + Message.MsgReason.toString(), 3232,
-                                    MessegeReceive_Log);
+                                    MessageReceive_Log);
                             return -33L;
                         }
                         else
                         {if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                            MessegeReceive_Log.info("[{}] Исполнение CustomJavaMethods.{} => {} : Message.MsgReason (`{}`)",
+                            MessageReceive_Log.info("[{}] Исполнение CustomJavaMethods.{} => {} : Message.MsgReason (`{}`)",
                                                         Queue_Id, JavaMethodName, resultSQL, Message.MsgReason.toString());
                         }
                         // Устанавливаеи признак завершения работы,  Message.XML_MsgResponse - результат отаботки
-                        theadDataAccess.doUPDATE_MessageQueue_ExeIn2DelIN(Queue_Id, MessegeReceive_Log );
+                        theadDataAccess.doUPDATE_MessageQueue_ExeIn2DelIN(Queue_Id, MessageReceive_Log );
                         // завершаемся - выходим с == 0
                         return 0L;
                     }
@@ -243,84 +248,84 @@ public class PerfotmInputMessages {
                     { // 2) EnvelopeXSLTExt !! => JDBC-обработчик
 
                         if (Message.MessageTemplate4Perform.getIsDebugged()) {
-                            MessegeReceive_Log.info("[{}] Шаблон для SQL-XSLTExt-обработки({})", Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTExt());
+                            MessageReceive_Log.info("[{}] Шаблон для SQL-XSLTExt-обработки({})", Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTExt());
                             if (Message.MessageTemplate4Perform.getIsExtSystemAccess()) {
-                                MessegeReceive_Log.info("[{}] Шаблон для SQL-XSLTExt-обработки использует пул кеннетов для внешней системы", Queue_Id);
+                                MessageReceive_Log.info("[{}] Шаблон для SQL-XSLTExt-обработки использует пул кеннетов для внешней системы", Queue_Id);
                             }
                         }
                         String Passed_Envelope4XSLTExt = null;
                         try {
                             Passed_Envelope4XSLTExt = XMLutils.ConvXMLuseXSLT30(Queue_Id,
                                     // Message.XML_MsgClear.toString(),
-                                    MessageUtils.PrepareEnvelope4XSLTExt(messageQueueVO, Message.XML_Request_Method, MessegeReceive_Log), // Искусственный Envelope/Head/Body + XML_Request_Method
+                                    MessageUtils.PrepareEnvelope4XSLTExt(messageQueueVO, Message.XML_Request_Method, MessageReceive_Log), // Искусственный Envelope/Head/Body + XML_Request_Method
                                     Message.MessageTemplate4Perform.getEnvelopeXSLTExt_processor(), Message.MessageTemplate4Perform.getEnvelopeXSLTExt_xsltCompiler(), Message.MessageTemplate4Perform.getEnvelopeXSLTExt_xslt30Transformer(),
                                     Message.MessageTemplate4Perform.getEnvelopeXSLTExt(),  // через EnvelopeXSLTExt
                                     Message.MsgReason, // результат помещаем сюда
                                     ConvXMLuseXSLTerr,
                                     // XSLTErrorListener,
-                                    MessegeReceive_Log, Message.MessageTemplate4Perform.getIsDebugged());
+                                    MessageReceive_Log, Message.MessageTemplate4Perform.getIsDebugged());
                         } catch (SaxonApiException exception) {
-                            MessegeReceive_Log.error("{} [{}] XSLTExt-преобразователь запроса:{{}}", Queue_Direction, Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTExt());
+                            MessageReceive_Log.error("{} [{}] XSLTExt-преобразователь запроса:{{}}", Queue_Direction, Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTExt());
                             theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Ошибка преобразования XSLT для XSLTExt-обработки " + ConvXMLuseXSLTerr + " :" + Message.MessageTemplate4Perform.getEnvelopeXSLTExt(), 3229,
-                                    MessegeReceive_Log);
+                                    MessageReceive_Log);
                             return -31L;
                         }
                         if (Passed_Envelope4XSLTExt.equals(XMLchars.EmptyXSLT_Result)) {
-                            MessegeReceive_Log.error("[{}] Шаблон для XSLTExt-обработки({})", Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTExt());
-                            MessegeReceive_Log.error("[{}] Envelope4XSLTExt:{}" , Queue_Id, ConvXMLuseXSLTerr);
-                            MessegeReceive_Log.error("[{}] Ошибка преобразования XSLT для XSLTExt-обработки {}", Queue_Id, Message.MsgReason.toString());
+                            MessageReceive_Log.error("[{}] Шаблон для XSLTExt-обработки({})", Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTExt());
+                            MessageReceive_Log.error("[{}] Envelope4XSLTExt:{}" , Queue_Id, ConvXMLuseXSLTerr);
+                            MessageReceive_Log.error("[{}] Ошибка преобразования XSLT для XSLTExt-обработки {}", Queue_Id, Message.MsgReason.toString());
                             theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Ошибка преобразования XSLT для XSLTExt-обработки " + ConvXMLuseXSLTerr + " :" + Message.MsgReason.toString(), 3231,
-                                    MessegeReceive_Log);
+                                    MessageReceive_Log);
                             return -32L;
 
                         }
                         // проверяем, есть ли Java-обрабочик - конкретный метод, отличный от ExecuteSQLincludedXML, указанный в PropJavaMethodName
                         if ( Message.MessageTemplate4Perform.getPropJavaMethodName() == null) {   // специального класса нет -  используем XmlSQLStatement.ExecuteSQLincludedXML
                             if (Message.MessageTemplate4Perform.getIsDebugged())
-                                MessegeReceive_Log.info("[{}] try ExecuteSQLincludedXML ({})", Queue_Id, Passed_Envelope4XSLTExt);
+                                MessageReceive_Log.info("[{}] try ExecuteSQLincludedXML ({})", Queue_Id, Passed_Envelope4XSLTExt);
 
                             int resultSQL;
                             if (Message.MessageTemplate4Perform.getIsExtSystemAccess()) {
-                                ExtSystemDataConnection extSystemDataConnection = new ExtSystemDataConnection(Queue_Id, MessegeReceive_Log);
+                                ExtSystemDataConnection extSystemDataConnection = new ExtSystemDataConnection(Queue_Id, MessageReceive_Log);
                                 if (extSystemDataConnection.ExtSystem_Connection == null) {
                                     Message.MsgReason.append("Ошибка на приёме сообщения - нет соединения с внешней базой данных (extSystemDataConnection return NULL), обратитесь к системному администратору !");
                                     return -33L;
                                 }
                                 resultSQL = XmlSQLStatement.ExecuteSQLincludedXML(theadDataAccess, true, extSystemDataConnection.ExtSystem_Connection,
-                                        Passed_Envelope4XSLTExt, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                                        Passed_Envelope4XSLTExt, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                                 try {
                                     extSystemDataConnection.ExtSystem_Connection.close();
                                 } catch (SQLException e) {
-                                    MessegeReceive_Log.error("[{}] ExtSystem_Connection.close() fault {}", Queue_Id,e.getMessage());
+                                    MessageReceive_Log.error("[{}] ExtSystem_Connection.close() fault {}", Queue_Id,e.getMessage());
                                 }
                             } else {
-                                     resultSQL = XmlSQLStatement.ExecuteSQLincludedXML(theadDataAccess, false, null, Passed_Envelope4XSLTExt, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                                     resultSQL = XmlSQLStatement.ExecuteSQLincludedXML(theadDataAccess, false, null, Passed_Envelope4XSLTExt, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                                     }
                             if (resultSQL != 0) {
-                                MessegeReceive_Log.error("[{}] Envelope4XSLTExt:{}", Queue_Id, ConvXMLuseXSLTerr);
-                                MessegeReceive_Log.error("[{}] Ошибка ExecuteSQLinXML:{}", Queue_Id, Message.MsgReason.toString());
+                                MessageReceive_Log.error("[{}] Envelope4XSLTExt:{}", Queue_Id, ConvXMLuseXSLTerr);
+                                MessageReceive_Log.error("[{}] Ошибка ExecuteSQLinXML:{}", Queue_Id, Message.MsgReason.toString());
                                 theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Ошибка ExecuteSQLinXML: " + Message.MsgReason.toString(), 3231,
-                                        MessegeReceive_Log);
+                                        MessageReceive_Log);
                                 return -34L;
                             } else {
                                 if (Message.MessageTemplate4Perform.getIsDebugged())
-                                    MessegeReceive_Log.info("[{}] Исполнение ExecuteSQLinXML:{}", Queue_Id, Message.MsgReason.toString());
+                                    MessageReceive_Log.info("[{}] Исполнение ExecuteSQLinXML:{}", Queue_Id, Message.MsgReason.toString());
                             }
                         }
 
                     }
                     else
                     {    // Нет Envelope4XSLTExt - надо орать!
-                        MessegeReceive_Log.error("[{}] В шаблоне для XSLTExt-обработки {} нет Envelope4XSLTExt", Queue_Id, Message.MessageTemplate4Perform.getTemplate_name());
+                        MessageReceive_Log.error("[{}] В шаблоне для XSLTExt-обработки {} нет Envelope4XSLTExt", Queue_Id, Message.MessageTemplate4Perform.getTemplate_name());
                         theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id,
                                 "В шаблоне для XSLTExt-обработки " + Message.MessageTemplate4Perform.getTemplate_name() + " нет Envelope4XSLTExt", 3233,
-                                 MessegeReceive_Log);
+                                 MessageReceive_Log);
                         Message.MsgReason.append( "В шаблоне для XSLTExt-обработки " ).append( Message.MessageTemplate4Perform.getTemplate_name() ).append( " нет Envelope4XSLTExt");
                         return -35L;
                     }
                 }
 
-                MessegeReceive_Log.warn("[{}] В шаблоне для синхронной обработки getIsDebugged={} getPropExeMetodExecute= {}",
+                MessageReceive_Log.warn("[{}] В шаблоне для синхронной обработки getIsDebugged={} getPropExeMetodExecute= {}",
                         Queue_Id, Message.MessageTemplate4Perform.getIsDebugged(), Message.MessageTemplate4Perform.getPropExeMetodExecute());
                 if ( (Message.MessageTemplate4Perform.getPropExeMetodExecute() != null) &&
                         ( ( Message.MessageTemplate4Perform.getPropExeMetodExecute().equals(Message.MessageTemplate4Perform.WebRestExeMetod) ) ||
@@ -334,15 +339,15 @@ public class PerfotmInputMessages {
                     {
                         // Нет параметров для Rest-HttpGet - надо орать!
                         Message.MsgReason.append( "В шаблоне для синхронной-обработки " ).append( Message.MessageTemplate4Perform.getPropExeMetodExecute() ).append( " недостаточно параметров для Rest-HttpGet вклюая host/url/логин/пароль");
-                        MessegeReceive_Log.error("[{}] {}", Queue_Id, Message.MsgReason.toString());
+                        MessageReceive_Log.error("[{}] {}", Queue_Id, Message.MsgReason.toString());
                         theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, Message.MsgReason.toString(), 3242,
-                               MessegeReceive_Log);
+                               MessageReceive_Log);
                         return -36L;
                     }
                     String EndPointUrl;
                     /* используем Java 21 HTTP Client*/
                     HttpClient ApiRestHttpClient = getCloseableHttpClient(  messageQueueVO,  Message ,  false,
-                                                                            theadDataAccess, MessegeReceive_Log);
+                                                                            theadDataAccess, MessageReceive_Log);
                     if ( ApiRestHttpClient == null) {
                         return -36L;
                     }
@@ -358,7 +363,7 @@ public class PerfotmInputMessages {
                         String RestResponse=null;
                         if ( Message.MessageTemplate4Perform.getPropExeMetodExecute().equals(Message.MessageTemplate4Perform.WebRestExeMetod) )
                         { RestResponse = MessageHttpSend.WebRestExecGET( ApiRestHttpClient, EndPointUrl, Queue_Id, Message.MessageTemplate4Perform,
-                                                                         ApplicationProperties.ApiRestWaitTime,  MessegeReceive_Log);
+                                                                         ApplicationProperties.ApiRestWaitTime,  MessageReceive_Log);
                          }
                         if ( Message.MessageTemplate4Perform.getPropExeMetodExecute().equals(Message.MessageTemplate4Perform.WebJsonExeMetod) )
                         { // отправляем в Rest то, что получили внутри Soap
@@ -368,35 +373,35 @@ public class PerfotmInputMessages {
                                 JSONObject xmlJSONObj = XML.toJSONObject(Message.XML_Request_Method.toString());
                                 jsonPrettyPrintString = xmlJSONObj.toString(2);
                                 if (Message.MessageTemplate4Perform.getIsDebugged())
-                                    MessegeReceive_Log.warn("[{}] JSON-HttpForvard готов:{}", Queue_Id, jsonPrettyPrintString);
+                                    MessageReceive_Log.warn("[{}] JSON-HttpForvard готов:{}", Queue_Id, jsonPrettyPrintString);
                              }
                              catch (JSONException e) {
                             System.err.println("[" + Queue_Id + "] Не смогли преобразовать XML_Request_Method `" + Message.XML_Request_Method + "` в JSON: " + e);
-                                 MessegeReceive_Log.error("[{}] Не смогли преобразовать XML_Request_Method `{}` в JSON: {}", Queue_Id, Message.XML_Request_Method, e.getMessage());
+                                 MessageReceive_Log.error("[{}] Не смогли преобразовать XML_Request_Method `{}` в JSON: {}", Queue_Id, Message.XML_Request_Method, e.getMessage());
                                  theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id,"Ошибка синхронного вызова обработчика: не смогли преобразовать XML в JSON:" + sStackTrace.strInterruptedException(e), 3244,
-                                         MessegeReceive_Log);
+                                         MessageReceive_Log);
                                  return -38L;
                             }
                             RestResponse = MessageHttpSend.WebRestExecPOSTJSON(ApiRestHttpClient,EndPointUrl, Queue_Id, Message.MessageTemplate4Perform,
-                                    ApplicationProperties.ApiRestWaitTime, jsonPrettyPrintString, MessegeReceive_Log);
+                                    ApplicationProperties.ApiRestWaitTime, jsonPrettyPrintString, MessageReceive_Log);
 
                         }
                         if (Message.MessageTemplate4Perform.getIsDebugged())
-                            MessegeReceive_Log.info("[{}] MetodExec.{}: `{}?queue_id={}` RestResponse=({})", Queue_Id, Message.MessageTemplate4Perform.getPropExeMetodExecute(), EndPointUrl, String.valueOf(Queue_Id), RestResponse);
+                            MessageReceive_Log.info("[{}] MetodExec.{}: `{}?queue_id={}` RestResponse=({})", Queue_Id, Message.MessageTemplate4Perform.getPropExeMetodExecute(), EndPointUrl, String.valueOf(Queue_Id), RestResponse);
 
                     } catch ( Exception e) {
                         System.err.println("[" + Queue_Id + "] Ошибка синхронного вызова обработчика "+ Message.MessageTemplate4Perform.getPropExeMetodExecute()+ "(" + EndPointUrl + ")" + e.getMessage() ); //e.printStackTrace();
                         // возмущаемся,
                         Message.MsgReason.append('[').append(Queue_Id ).append( "] Ошибка синхронного вызова REST обработчика (").append( EndPointUrl).append( "):" ).append( e );
-                        MessegeReceive_Log.error("[{}] Ошибка синхронного вызова REST обработчика {}({}):{}",
+                        MessageReceive_Log.error("[{}] Ошибка синхронного вызова REST обработчика {}({}):{}",
                                                 Queue_Id, Message.MessageTemplate4Perform.getPropExeMetodExecute(), EndPointUrl, sStackTrace.strInterruptedException(e));
                         theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id,"Ошибка синхронного вызова обработчика  "+ Message.MessageTemplate4Perform.getPropExeMetodExecute()+ "(" + EndPointUrl + "):" + sStackTrace.strInterruptedException(e), 3244,
-                                MessegeReceive_Log);
+                                MessageReceive_Log);
                         try {
                             ApiRestHttpClient.close();
 
                         } catch ( Exception IOe) {
-                            MessegeReceive_Log.error("[{}] И ещё проблема с ApiRestHttpClient.close()...{}", Queue_Id, IOe.getMessage() );
+                            MessageReceive_Log.error("[{}] И ещё проблема с ApiRestHttpClient.close()...{}", Queue_Id, IOe.getMessage() );
                             System.err.println("[" + Queue_Id + "] И ещё проблема с ApiRestHttpClient.close()...\"" + IOe.getMessage() ); //IOe.printStackTrace();
                         }
                         return -37L;
@@ -404,7 +409,7 @@ public class PerfotmInputMessages {
                     try {
                         ApiRestHttpClient.close();
                     } catch ( Exception IOe) {
-                        MessegeReceive_Log.error("[{}] И ещё проблема с ApiRestHttpClient.close()...{}", Queue_Id, IOe.getMessage() );
+                        MessageReceive_Log.error("[{}] И ещё проблема с ApiRestHttpClient.close()...{}", Queue_Id, IOe.getMessage() );
                         System.err.println("[" + Queue_Id + "] И ещё проблема с ApiRestHttpClient.close()...\"" + IOe.getMessage() ); //IOe.printStackTrace();
                     }
                 }
@@ -412,33 +417,33 @@ public class PerfotmInputMessages {
                 if (Message.MessageTemplate4Perform.getPropExeMetodExecute() != null) {
                     // Был обработчик, нужен результат.
                     // Проверяем готовность результата
-                    if (MessageUtils.isMessageQueue_Direction_EXEIN(theadDataAccess, Queue_Id, messageQueueVO, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log )) {
+                    if (MessageUtils.isMessageQueue_Direction_EXEIN(theadDataAccess, Queue_Id, messageQueueVO, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log )) {
                         // Если статус EXEIN , сообщение выполнено, либо нормально, либо с ошибкой смотрим на Confirmation
                         // если на интерфейсе в типе сообщения URL_SOAP_ACK = REST- это значит, что Confirmation в БД не пишем
                         is_NoConfirmation = // Признак на типе сообщения, что Confirmation формируется в памяти, messageDetails.XML_MsgConfirmation
-                                MessageRepositoryHelper.isNoConfirmation4MessageTypeURL_SOAP_Ack_2_Operation(messageQueueVO.getOperation_Id(), MessegeReceive_Log);
+                                MessageRepositoryHelper.isNoConfirmation4MessageTypeURL_SOAP_Ack_2_Operation(messageQueueVO.getOperation_Id(), MessageReceive_Log);
                        if ( !is_NoConfirmation ) { // Если признака "NoConfirmation" на типе сообщения нет, значит положено читать из БД
                            // ReadConfirmation очищает Message.XML_MsgConfirmation и помещает туда считанный из БД Confirmation
-                        int ConfirmationRowNum = MessageUtils.ReadConfirmation(theadDataAccess, Queue_Id, Message, MessegeReceive_Log);
+                        int ConfirmationRowNum = MessageUtils.ReadConfirmation(theadDataAccess, Queue_Id, Message, MessageReceive_Log);
                         if (ConfirmationRowNum < 1) {
                             // Ругаемся, что обработчик не сформировал Confirmation
                             Message.MsgReason.append("[").append(Queue_Id).append("] прикладной обработчик входящего сообщения не сформировал Confirmation, нарушено соглашение о взаимодействии с Шиной");
-                            MessegeReceive_Log.error("[{}] {}", Queue_Id, Message.MsgReason);
+                            MessageReceive_Log.error("[{}] {}", Queue_Id, Message.MsgReason);
                             theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, Message.MsgReason.toString(), 3245,
-                                    MessegeReceive_Log);
+                                    MessageReceive_Log);
                             return -38L;
                         }
                       }
                     } else {
                         // Ругаемся, что обработчик не выставил признак статус EXEIN
                         Message.MsgReason.append("[").append(Queue_Id).append("] обработчик не выставил признак статус EXEIN, нарушено соглашение о взаимодействии с Шиной");
-                        MessegeReceive_Log.error("[{}] {}", Queue_Id, Message.MsgReason);
+                        MessageReceive_Log.error("[{}] {}", Queue_Id, Message.MsgReason);
                         theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, Message.MsgReason.toString(), 3247,
-                                MessegeReceive_Log);
+                                MessageReceive_Log);
                         return -39L;
                     }
                     // Проверяем, создавалось ли OUT-сообщение в Синхронном обработчике
-                    Link_Queue_Id = MessageUtils.get_SelectLink_Queue_Id(theadDataAccess, Queue_Id, messageQueueVO, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                    Link_Queue_Id = MessageUtils.get_SelectLink_Queue_Id(theadDataAccess, Queue_Id, messageQueueVO, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                 }
                 else
                 { // Формируем псевдо XML_MsgConfirmation из
@@ -459,24 +464,24 @@ public class PerfotmInputMessages {
                     jakarta.jms.Connection Qconnection = null;
                     PerformTextMessageJMSQueue performTextMessageJMSQueue =null;
 
-                    if (!is_NoWait4Sender) { // признака НЕ-ждать-связанного сообщения нет, надо дождаться окончания от Sener-а, ибо данный вызов внешней системы синхолнный
+                    if (!is_NoWait4Sender) { // признака НЕ-ждать-связанного сообщения нет, надо дождаться окончания от Sender-а, ибо данный вызов внешней системы синхолнный
                         if (Message.MessageTemplate4Perform.getIsDebugged())
-                            MessegeReceive_Log.warn("[{}] Проверяем в цикле периодически - готово ли OUT Link_Queue_Id={}", Queue_Id, Link_Queue_Id);
-                        theadDataAccess.doUPDATE_MessageQueue_ExeIN2PostIN(Queue_Id, "Ожидаем завершения обработки Q=" + Link_Queue_Id.toString(), MessegeReceive_Log);
+                            MessageReceive_Log.warn("[{}] Проверяем в цикле периодически - готово ли OUT Link_Queue_Id={}", Queue_Id, Link_Queue_Id);
+                        theadDataAccess.doUPDATE_MessageQueue_ExeIN2PostIN(Queue_Id, "Ожидаем завершения обработки Q=" + Link_Queue_Id.toString(), MessageReceive_Log);
 
-                        int theadNum = MessageUtils.get_SelectLink_msg_InfostreamId(theadDataAccess, Link_Queue_Id, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                        int theadNum = MessageUtils.get_SelectLink_msg_InfostreamId(theadDataAccess, Link_Queue_Id, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                         ////////////////////////////////
                         /// Посылаем сообщение в Очередь - для ускорения !!!
                         String MessageDirectionsCode = null;
                         performTextMessageJMSQueue = new PerformTextMessageJMSQueue();
 
                         if (theadNum > 0) {
-                            MessageDirectionsCode = MessageRepositoryHelper.look4MessageDirectionsCode_4_Num_Thread(theadNum, MessegeReceive_Log);
+                            MessageDirectionsCode = MessageRepositoryHelper.look4MessageDirectionsCode_4_Num_Thread(theadNum, MessageReceive_Log);
 
                             //PerformTextMessageJMSQueue.JMSQueueContext QueueContext;
                             try {
                                 if (Message.MessageTemplate4Perform.getIsDebugged())
-                                    MessegeReceive_Log.info("[{}] Пробуем отправить сообщение QUEUE_ID: {} в очередь сообщений ActiveMQ 'Q.{}.IN'", Queue_Id, Link_Queue_Id, MessageDirectionsCode);
+                                    MessageReceive_Log.info("[{}] Пробуем отправить сообщение QUEUE_ID: {} в очередь сообщений ActiveMQ 'Q.{}.IN'", Queue_Id, Link_Queue_Id, MessageDirectionsCode);
 
                                 Qconnection = performTextMessageJMSQueue.SendTextMessageJMSQueue(
                                         "{ \"QUEUE_ID\": \"" + Link_Queue_Id.toString() + "\" }",
@@ -484,7 +489,7 @@ public class PerfotmInputMessages {
                                         StoreMQpooledConnectionFactory.MQpooledConnectionFactory
                                 );
                             } catch (JMSException e) {
-                                MessegeReceive_Log.warn("[{}] НЕ удалось отправить сообщение Link_Queue_Id: {} в очередь сообщений ActiveMQ 'Q.{}.IN', fault:{}",
+                                MessageReceive_Log.warn("[{}] НЕ удалось отправить сообщение Link_Queue_Id: {} в очередь сообщений ActiveMQ 'Q.{}.IN', fault:{}",
                                                 Queue_Id, Link_Queue_Id, MessageDirectionsCode, e.getMessage());
                                 Message.MsgReason.append(" НЕ удалось отправить сообщение Link_Queue_Id: " + Link_Queue_Id + " в очередь сообщений ActiveMQ 'Q." + MessageDirectionsCode + ".IN':" + e.getMessage());
                                 // return Queue_Id;
@@ -492,14 +497,14 @@ public class PerfotmInputMessages {
                             }
                             if (Qconnection != null) {
                                 if (Message.MessageTemplate4Perform.getIsDebugged())
-                                    MessegeReceive_Log.info("[{}] Отправили сообщение Link_Queue_Id: {} в очередь сообщений ActiveMQ 'Q.{}.IN'",
+                                    MessageReceive_Log.info("[{}] Отправили сообщение Link_Queue_Id: {} в очередь сообщений ActiveMQ 'Q.{}.IN'",
                                             Queue_Id, Link_Queue_Id, MessageDirectionsCode);
                             }
                         }
                     }
                     else {
                         if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                            MessegeReceive_Log.warn("[{}] выставлен is_NoWait4Sender: отправка OUT Link_Queue_Id={} должна быть произведена при `ExeMetod=web-json` в секции ConfigPostExec.prop",
+                            MessageReceive_Log.warn("[{}] выставлен is_NoWait4Sender: отправка OUT Link_Queue_Id={} должна быть произведена при `ExeMetod=web-json` в секции ConfigPostExec.prop",
                                     Queue_Id, +Link_Queue_Id);
                     }
 
@@ -509,13 +514,13 @@ public class PerfotmInputMessages {
                     int time4wait = 0;
                     if (!is_NoWait4Sender) { // признака НЕ-ждать-связанного сообщения нет, надо дождаться окончания от Sener-а, ибо данный вызов внешней системы синхолнный
 
-                        //int time4waitMessageReplyQueue=0; // Несльзя ждать весь тайм-аут на jms-QUEUE, т.к. запрос межет взять нет тот Sender, который прочимал сообщение)
+                        // Int time4waitMessageReplyQueue=0; // Нельзя ждать весь тайм-аут на jms-QUEUE, т.к. запрос может взять нет тот Sender, который пронимал сообщение
                         Integer ShortRetryCountPostExec = Message.MessageTemplate4Perform.getShortRetryCountPostExec();
                         Integer ShortRetryIntervalPostExec = Message.MessageTemplate4Perform.getShortRetryIntervalPostExec();
                         Integer LongRetryCountPostExec = Message.MessageTemplate4Perform.getLongRetryCountPostExec();
                         Integer LongRetryIntervalPostExec = Message.MessageTemplate4Perform.getLongRetryIntervalPostExec();
                         if (Message.MessageTemplate4Perform.getIsDebugged())
-                            MessegeReceive_Log.warn("[{}] Time-out calculate: ShortRetryCountPostExec={} ; ShortRetryIntervalPostExec={} ; LongRetryCountPostExec={} ; LongRetryIntervalPostExec={}",
+                            MessageReceive_Log.warn("[{}] Time-out calculate: ShortRetryCountPostExec={} ; ShortRetryIntervalPostExec={} ; LongRetryCountPostExec={} ; LongRetryIntervalPostExec={}",
                                     Queue_Id, ShortRetryCountPostExec, ShortRetryIntervalPostExec, LongRetryCountPostExec, LongRetryIntervalPostExec);
                         if ((LongRetryIntervalPostExec != null) &&
                                 (LongRetryCountPostExec != null)) {
@@ -538,32 +543,32 @@ public class PerfotmInputMessages {
 
                         while ((!isLink_Queue_Finish) && (try_count > 0)) {
                             try {
-                                if (Qconnection == null) // Если не удалось присоедениться к JMS
+                                if (Qconnection == null) // Если не удалось присоединиться к JMS
                                     Thread.sleep(2 * 1000);
                                 else {
-                                    if (performTextMessageJMSQueue.ReadTextMessageReplyQueue(2 * 1000, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log) != null)
+                                    if (performTextMessageJMSQueue.ReadTextMessageReplyQueue(2 * 1000, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log) != null)
                                         Qconnection = null; // сообщение зачитано, но если исходящее не готово( потому что его взял нет тот Sender, который прочимал сообщение), то надо проверять по Taine-out в цикле дальше
                                 }
                                 //////////////////////////////////////
                                 try_count = try_count - 1;
                             } catch (JMSException | InterruptedException e) { //
                                 Qconnection = null; // что-то не так с брокером, надо переходить на цикл с ожиданием sleep( 2 * 1000);
-                                MessegeReceive_Log.error("[{}] Message ReadTextMessageReplyQueue() ExeIN2PostIN wait Task: is interrapted: {}", Queue_Id, e.getMessage());
-                                System.err.println("Message ReadTextMessageReplyQueue() ExeIN2PostIN wait Task[" + Queue_Id + "]: is interrapted: ");
+                                MessageReceive_Log.error("[{}] Message ReadTextMessageReplyQueue() ExeIN2PostIN wait Task: is interrupted: {}", Queue_Id, e.getMessage());
+                                System.err.println("Message ReadTextMessageReplyQueue() ExeIN2PostIN wait Task[" + Queue_Id + "]: is interrupted: ");
                                 System.err.println(e.getMessage()); // .printStackTrace();
                             }
                             if (Message.MessageTemplate4Perform.getIsDebugged())
-                                MessegeReceive_Log.warn("[{}] Начинаем проверять в цикле периодически - готово ли OUT, try_count={} в течении {} секунд",
+                                MessageReceive_Log.warn("[{}] Начинаем проверять в цикле периодически - готово ли OUT, try_count={} в течении {} секунд",
                                                             Queue_Id, String.valueOf(try_count), time4wait);
 
-                            isLink_Queue_Finish = MessageUtils.isLink_Queue_Finish(theadDataAccess, Link_Queue_Id, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                            isLink_Queue_Finish = MessageUtils.isLink_Queue_Finish(theadDataAccess, Link_Queue_Id, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                             if (isLink_Queue_Finish) {
 
                                 try_count = 0;
                             }
                         }
                         // останавливаем jms-Connection !
-                         performTextMessageJMSQueue.Stop_and_Close_MessageJMSQueue( Queue_Id,  MessegeReceive_Log );
+                         performTextMessageJMSQueue.Stop_and_Close_MessageJMSQueue( Queue_Id,  MessageReceive_Log );
                     }
                     else {// is_NoWait4Sender == true !
                         isLink_Queue_Finish = true;
@@ -571,9 +576,9 @@ public class PerfotmInputMessages {
 
 
                     if ( isLink_Queue_Finish)
-                    { // Считаем, что как то готово готово
+                    { // Считаем, что как то готово
                         if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                        MessegeReceive_Log.info("[{}] Считаем, что как то исходящее готово ExeMetod 4 PostExec =`{}`, is_NoWait4Sender=`{}` getMsgAnswXSLT:{} getMsgAnswXSLT: {}", Queue_Id,
+                        MessageReceive_Log.info("[{}] Считаем, что как то исходящее готово ExeMetod 4 PostExec =`{}`, is_NoWait4Sender=`{}` getMsgAnswXSLT:{} getMsgAnswXSLT: {}", Queue_Id,
                                         Message.MessageTemplate4Perform.getPropExeMetodPostExec(), is_NoWait4Sender,
                                 (Message.MessageTemplate4Perform.getAckAnswXSLT() != null) ? "заполнен": "пуст",
                                 (Message.MessageTemplate4Perform.getMsgAnswXSLT() != null) ? "заполнен": "пуст"
@@ -584,13 +589,13 @@ public class PerfotmInputMessages {
                         {
                             // надо читать ответ из Confirmation порожденного OUT
                             if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                                MessegeReceive_Log.warn("[{}] for XSLT Confirmation Link_Queue={} use AckAnswXSLT: {}", Queue_Id, Link_Queue_Id, Message.MessageTemplate4Perform.getAckAnswXSLT());
-                            // ReadConfirmation очищает Message.XML_MsgConfirmation и помещает туда чстанный из БД Confirmation
-                            int ConfirmationRowNum = MessageUtils.ReadConfirmation(theadDataAccess, Link_Queue_Id, Message, MessegeReceive_Log);
+                                MessageReceive_Log.warn("[{}] for XSLT Confirmation Link_Queue={} use AckAnswXSLT: {}", Queue_Id, Link_Queue_Id, Message.MessageTemplate4Perform.getAckAnswXSLT());
+                            // ReadConfirmation очищает Message.XML_MsgConfirmation и помещает туда считанный из БД Confirmation
+                            int ConfirmationRowNum = MessageUtils.ReadConfirmation(theadDataAccess, Link_Queue_Id, Message, MessageReceive_Log);
                             if (ConfirmationRowNum < 1) {
                                 // Ругаемся, что обработчик не сформировал Confirmation
                                 String Link_Queue_Direction = MessageUtils.get_Link_Queue_Finish(theadDataAccess, Link_Queue_Id, Message.XML_MsgConfirmation,
-                                                                                    Message.MessageTemplate4Perform.getIsDebugged(),  MessegeReceive_Log);
+                                                                                    Message.MessageTemplate4Perform.getIsDebugged(),  MessageReceive_Log);
                                 if (( Link_Queue_Direction != null ) && (!Message.XML_MsgConfirmation.isEmpty()) )
                                     switch ( Link_Queue_Direction )
                                     { case XMLchars.DirectERROUT:
@@ -609,12 +614,12 @@ public class PerfotmInputMessages {
                                 else {
                                        Message.MsgReason.append("[").append(Queue_Id)
                                                         .append("] обработчик Исходящего события (")
-                                                        .append(Link_Queue_Id).append(") не сформировал Confirmation, статус события неопределён, нарушено соглашение о взаимодействии с Шиной");
+                                                        .append(Link_Queue_Id).append(") не сформировал Confirmation, статус события не определён, нарушено соглашение о взаимодействии с Шиной");
 
                                 }
-                                MessegeReceive_Log.error( Message.MsgReason.toString());
+                                MessageReceive_Log.error( Message.MsgReason.toString());
                                 theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, Message.MsgReason.toString(), 3245,
-                                        MessegeReceive_Log);
+                                        MessageReceive_Log);
                                 return -40L;
                             }
                             String Passed_Confirmation4AckAnswXSLT = null;
@@ -625,35 +630,35 @@ public class PerfotmInputMessages {
                                         Message.MessageTemplate4Perform.getAckAnswXSLT(),  // через AckAnswXSLT
                                         Message.MsgReason, // результат для MsgReason помещаем сюда
                                         ConvXMLuseXSLTerr,
-                                        MessegeReceive_Log,
+                                        MessageReceive_Log,
                                         Message.MessageTemplate4Perform.getIsDebugged()
                                 );
                             } catch (SaxonApiException exception) {
-                                MessegeReceive_Log.error("[{}] {}: XSLTExt-преобразователь Confirmation:`{}`", Queue_Id, Queue_Direction, Message.MessageTemplate4Perform.getAckAnswXSLT());
+                                MessageReceive_Log.error("[{}] {}: XSLTExt-преобразователь Confirmation:`{}`", Queue_Id, Queue_Direction, Message.MessageTemplate4Perform.getAckAnswXSLT());
                                 theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Ошибка преобразования XSLT для обработки Confirmation " + ConvXMLuseXSLTerr + " :" + Message.MessageTemplate4Perform.getAckAnswXSLT(), 3249,
-                                        MessegeReceive_Log);
+                                        MessageReceive_Log);
                                 return -42L;
                             }
                             if (Passed_Confirmation4AckAnswXSLT.equals(XMLchars.EmptyXSLT_Result)) {
-                                // эксперимент, проверяем, иначе приходит пустой faultstring
+                                // эксперимент, проверяем, иначе приходит пустой faultString
                                 Message.MsgReason.append( ConvXMLuseXSLTerr.toString() );
-                                MessegeReceive_Log.error("[{}}] Шаблон для XSLT-обработки Confirmation({})", Queue_Id, Message.MessageTemplate4Perform.getAckAnswXSLT());
-                                MessegeReceive_Log.error("[{}] Passed_Confirmation4AckAnswXSLT:{}" , Queue_Id, ConvXMLuseXSLTerr);
-                                MessegeReceive_Log.error("[{}] Ошибка преобразования XSLT {} для обработки Confirmation `{}`", Queue_Id, ConvXMLuseXSLTerr , Message.MsgReason.toString());
+                                MessageReceive_Log.error("[{}}] Шаблон для XSLT-обработки Confirmation({})", Queue_Id, Message.MessageTemplate4Perform.getAckAnswXSLT());
+                                MessageReceive_Log.error("[{}] Passed_Confirmation4AckAnswXSLT:{}" , Queue_Id, ConvXMLuseXSLTerr);
+                                MessageReceive_Log.error("[{}] Ошибка преобразования XSLT {} для обработки Confirmation `{}`", Queue_Id, ConvXMLuseXSLTerr , Message.MsgReason.toString());
                                 theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Ошибка преобразования XSLT для обработки Confirmation " + ConvXMLuseXSLTerr.toString() + " :" + Message.MsgReason.toString(), 3251,
-                                        MessegeReceive_Log);
+                                        MessageReceive_Log);
                                 return -43L;
 
                             }
                             Message.XML_MsgResponse.append( Passed_Confirmation4AckAnswXSLT );
                             //.substring(XMLchars.xml_xml.length()) // НЕ берем после <?xml version="1.0" encoding="UTF-8"?>, Property.OMIT_XML_DECLARATION = "yes"
                             if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                            MessegeReceive_Log.warn("[{}] возврашаем от исходящего {} сообщения ({})" , Queue_Id, Link_Queue_Id,  Message.XML_MsgResponse );
-                            // Устанавливаеи признак завершения работы
-                            theadDataAccess.doUPDATE_MessageQueue_ExeIn2DelIN(Queue_Id, MessegeReceive_Log);
+                            MessageReceive_Log.warn("[{}] возвращаем результат от исходящего {} сообщения ({})" , Queue_Id, Link_Queue_Id,  Message.XML_MsgResponse );
+                            // Устанавливаем признак завершения работы
+                            theadDataAccess.doUPDATE_MessageQueue_ExeIn2DelIN(Queue_Id, MessageReceive_Log);
                             return  0L;
                         }
-                        //MessegeReceive_Log.warn("[" + Queue_Id + "]: Check ==> getConfigPostExec=`{}`, MsgAnswXSLT=`{}` ", Message.MessageTemplate4Perform.getConfigPostExec() , Message.MessageTemplate4Perform.getMsgAnswXSLT());
+                        //MessageReceive_Log.warn("[" + Queue_Id + "]: Check ==> getConfigPostExec=`{}`, MsgAnswXSLT=`{}` ", Message.MessageTemplate4Perform.getConfigPostExec() , Message.MessageTemplate4Perform.getMsgAnswXSLT());
 
                         if ((Message.MessageTemplate4Perform.getConfigPostExec()!= null) &&
                                 (Message.MessageTemplate4Perform.getMsgAnswXSLT() != null ) &&
@@ -675,8 +680,8 @@ public class PerfotmInputMessages {
                                     Message.MsgReason.setLength(0);Message.MsgReason.trimToSize();
                                     Message.MsgReason.append("[" ).append(Queue_Id).append("] В шаблоне для пост-обработки не хватает параметров для Rest-HttpGet: PropHostPostExec || PropUserPostExec || PropPswdPostExec || PropUrlPostExec");
 
-                                    MessegeReceive_Log.error("[{}] В шаблоне для пост-обработки {} нет параметров для Rest-HttpGet, включая логин/пароль", Queue_Id, Message.MessageTemplate4Perform.getPropExeMetodPostExec());
-                                    MessegeReceive_Log.error("[{}] В шаблоне для пост-обработки `{}` не хватает параметров для Rest-HttpGet: " +
+                                    MessageReceive_Log.error("[{}] В шаблоне для пост-обработки {} нет параметров для Rest-HttpGet, включая логин/пароль", Queue_Id, Message.MessageTemplate4Perform.getPropExeMetodPostExec());
+                                    MessageReceive_Log.error("[{}] В шаблоне для пост-обработки `{}` не хватает параметров для Rest-HttpGet: " +
                                                     "getPropHostPostExec `{}` || getPropUserPostExec `{}` || getPropPswdPostExec `{}` || getPropUrlPostExec `{}` || getPropQueryPostExec `{}`",
                                             Queue_Id, Message.MessageTemplate4Perform.getConfigPostExec(),
                                             Message.MessageTemplate4Perform.getPropHostPostExec(), Message.MessageTemplate4Perform.getPropUserPostExec(), Message.MessageTemplate4Perform.getPropPswdPostExec(),
@@ -684,7 +689,7 @@ public class PerfotmInputMessages {
                                             );
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id,
                                             "В шаблоне для пост-обработки " + Message.MessageTemplate4Perform.getPropExeMetodPostExec() + " нет параметров для Rest-HttpGet, включая логин/пароль", 3253,
-                                            MessegeReceive_Log);
+                                            MessageReceive_Log);
                                     return -46L;
                                 }
                                 // Готовим Rest-call
@@ -701,13 +706,13 @@ public class PerfotmInputMessages {
                                         EndPointUrl = "http://" + Message.MessageTemplate4Perform.getPropHostPostExec() +
                                                                   Message.MessageTemplate4Perform.getPropUrlPostExec();
                                     // Ставим своего клиента !
-                                    ApiRestHttpClient = getCloseableHttpClient( messageQueueVO,  Message, true, theadDataAccess, MessegeReceive_Log);
+                                    ApiRestHttpClient = getCloseableHttpClient( messageQueueVO,  Message, true, theadDataAccess, MessageReceive_Log);
                                     // SSLUtil.turnOffSslChecking();
                                     if ( ApiRestHttpClient == null) // ErrIN выставлен, выходим
                                         return -36L;
 
                                     if (Message.MessageTemplate4Perform.getIsDebugged())
-                                        MessegeReceive_Log.info("[{}] MessageTemplate4Perform.getPropQueryPostExec:'{}'", messageQueueVO.getQueue_Id(), Message.MessageTemplate4Perform.getPropQueryPostExec());
+                                        MessageReceive_Log.info("[{}] MessageTemplate4Perform.getPropQueryPostExec:'{}'", messageQueueVO.getQueue_Id(), Message.MessageTemplate4Perform.getPropQueryPostExec());
                                     String queryEndPointUrl;
                                     if (Message.MessageTemplate4Perform.getPropQueryPostExec() != null)
                                         queryEndPointUrl = EndPointUrl + "?" + Message.MessageTemplate4Perform.getPropQueryPostExec() + "=" + Link_Queue_Id.toString() ;
@@ -716,60 +721,60 @@ public class PerfotmInputMessages {
                                     /*int numOfParams = MessageHttpSend.setHttpGetParams(messageQueueVO.getQueue_Id(),
                                                                                         Message.MessageTemplate4Perform.getPropQueryPostExec(), Link_Queue_Id.toString(),
                                                                                         HttpGetParams,
-                                                                                        Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log );*/
+                                                                                        Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log );*/
                                         restResponseStatus =  MessageHttpSend.WebRestExePostExec(ApiRestHttpClient, queryEndPointUrl, Queue_Id,
-                                                                                              Message.MessageTemplate4Perform, ApplicationProperties.ApiRestWaitTime, MessegeReceive_Log );
+                                                                                              Message.MessageTemplate4Perform, ApplicationProperties.ApiRestWaitTime, MessageReceive_Log );
 
                                     try {
                                             ApiRestHttpClient.close();
 
                                     } catch ( Exception IOe) {
-                                        MessegeReceive_Log.error( "[{}] И ещё проблема с ApiRestHttpClient.close()...{}", Queue_Id, IOe.getMessage());
+                                        MessageReceive_Log.error( "[{}] И ещё проблема с ApiRestHttpClient.close()...{}", Queue_Id, IOe.getMessage());
                                         System.err.println("[" + Queue_Id + "] И ещё проблема с ApiRestHttpClient.close()...\" пост-обработки" + IOe.getMessage() ); // IOe.printStackTrace();
                                     }
 
-                                } catch (Exception e ) { //  | java.security.KeyManagementException | java.security.NoSuchAlgorithmException  e) {
-                                    // ???? возмущаемся, но оставляем сообщение в ResOUT что бы обработчик в кроне мог доработать - что то не видно про "ResOUT"
+                                } catch (Exception e ) { //  | java.security.KeyManagementException | java.security.NoSuchAlgorithmException e 
+                                    // ???? Возмущаемся, но оставляем сообщение в ResOUT что бы обработчик в кроне мог доработать - что-то не видно про "ResOUT"
 
-                                    Message.MsgReason.append("[" + Queue_Id + "] Ошибка вызова пост-обработки HttpGet(" + EndPointUrl + "), статус[" +restResponseStatus + "]:" +e.getMessage() );
-                                    MessegeReceive_Log.error("[{}] Ошибка пост-обработки HttpGet({}):{}", Queue_Id, EndPointUrl, e.toString());
+                                    Message.MsgReason.append("[").append(Queue_Id).append("] Ошибка вызова пост-обработки HttpGet(").append(EndPointUrl).append("), статус[").append(restResponseStatus).append("]:").append(e.getMessage());
+                                    MessageReceive_Log.error("[{}] Ошибка пост-обработки HttpGet({}):{}", Queue_Id, EndPointUrl, e.toString());
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id,
                                             "Ошибка пост-обработки HttpGet(" + EndPointUrl + "):" + sStackTrace.strInterruptedException(e), 3255,
-                                            MessegeReceive_Log);
+                                            MessageReceive_Log);
                                     try {
                                         if ( ApiRestHttpClient != null)
                                             ApiRestHttpClient.close();
 
                                     } catch ( Exception IOe) {
-                                        MessegeReceive_Log.error("[{}] И ещё проблема с ApiRestHttpClient.close()...{}", Queue_Id, IOe.getMessage());
+                                        MessageReceive_Log.error("[{}] И ещё проблема с ApiRestHttpClient.close()...{}", Queue_Id, IOe.getMessage());
                                         System.err.println("[" + Queue_Id + "] И ещё проблема с ApiRestHttpClient.close()...\" пост-обработки" + IOe.getMessage() ); //IOe.printStackTrace();
                                     }
                                     return -47L;
                                 }
                                 // Проверяем готовность результата
-                                if (! MessageUtils.isMessageQueue_Direction_EXEIN(theadDataAccess, Queue_Id, messageQueueVO, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log ))
+                                if (! MessageUtils.isMessageQueue_Direction_EXEIN(theadDataAccess, Queue_Id, messageQueueVO, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log ))
                                 {
                                     // Ругаемся, что обработчик не выставил признак статус EXEIN
                                     Message.MsgReason.setLength(0); Message.MsgReason.trimToSize();
                                     Message.MsgReason.append("[" + Queue_Id + "] При вызове Post-обработчика HttpGet(" + EndPointUrl + ")статус[" +restResponseStatus + "]:не выставлен признак статус EXEIN, нарушено соглашение о взаимодействии с Шиной");
-                                    MessegeReceive_Log.error( Message.MsgReason.toString());
+                                    MessageReceive_Log.error( Message.MsgReason.toString());
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, Message.MsgReason.toString(), 3248,
-                                            MessegeReceive_Log);
+                                            MessageReceive_Log);
                                     return -48L;
                                 }
                             } // закончили Rest-Post-обработку
-                              // обработчик порожденного OUT-сообщения перезаписывает Confirmation, его надо перезачитать и обработать MsgAnswXSLT
+                              // обработчик порожденного OUT-сообщения перезаписывает Confirmation, его надо пере-зачитать и обработать MsgAnswXSLT
 
                                 if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                                    MessegeReceive_Log.info("[{}]: ожидается, что обработчик порожденного OUT-сообщения перезаписывает Confirmation, MsgAnswXSLT: {}", Queue_Id, Message.MessageTemplate4Perform.getMsgAnswXSLT());
-                                // ReadConfirmation очищает Message.XML_MsgConfirmation и помещает туда чстанный из БД Confirmation
-                                int ConfirmationRowNum = MessageUtils.ReadConfirmation(theadDataAccess, Queue_Id, Message, MessegeReceive_Log);
+                                    MessageReceive_Log.info("[{}]: ожидается, что обработчик порожденного OUT-сообщения перезаписывает Confirmation, MsgAnswXSLT: {}", Queue_Id, Message.MessageTemplate4Perform.getMsgAnswXSLT());
+                                // ReadConfirmation очищает Message.XML_MsgConfirmation и помещает туда считанный из БД Confirmation
+                                int ConfirmationRowNum = MessageUtils.ReadConfirmation(theadDataAccess, Queue_Id, Message, MessageReceive_Log);
                                 if (ConfirmationRowNum < 1) {
                                     // Ругаемся, что обработчик не сформировал Confirmation
-                                    Message.MsgReason.append("[" + Queue_Id + "] обработчик порожденного Исходящего события не сформировал Confirmation, нарушено соглашение о взаимодействии с Шиной");
-                                    MessegeReceive_Log.error( Message.MsgReason.toString());
+                                    Message.MsgReason.append("[").append(Queue_Id).append("] обработчик порожденного Исходящего события не сформировал Confirmation, нарушено соглашение о взаимодействии с Шиной");
+                                    MessageReceive_Log.error( Message.MsgReason.toString());
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, Message.MsgReason.toString(), 3245,
-                                            MessegeReceive_Log);
+                                            MessageReceive_Log);
                                     return -49L;
                                 }
                                 String Passed_Confirmation4MsgAnswXSLT = null;
@@ -780,38 +785,38 @@ public class PerfotmInputMessages {
                                             Message.MessageTemplate4Perform.getMsgAnswXSLT(),  // через AckAnswXSLT
                                             Message.MsgReason, // результат для MsgReason помещаем сюда
                                             ConvXMLuseXSLTerr,
-                                            MessegeReceive_Log, Message.MessageTemplate4Perform.getIsDebugged());
+                                            MessageReceive_Log, Message.MessageTemplate4Perform.getIsDebugged());
                                 } catch (SaxonApiException exception) {
-                                    MessegeReceive_Log.error("[{}] {}: XSLTExt-преобразователь Confirmation:{{}}",  Queue_Id, Queue_Direction, Message.MessageTemplate4Perform.getMsgAnswXSLT());
+                                    MessageReceive_Log.error("[{}] {}: XSLTExt-преобразователь Confirmation:{{}}",  Queue_Id, Queue_Direction, Message.MessageTemplate4Perform.getMsgAnswXSLT());
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Ошибка преобразования XSLT для обработки Confirmation " + ConvXMLuseXSLTerr.toString() + " :" + Message.MessageTemplate4Perform.getMsgAnswXSLT(), 3249,
-                                            MessegeReceive_Log);
+                                            MessageReceive_Log);
                                     return -50L;
                                 }
                                 if (Passed_Confirmation4MsgAnswXSLT.equals(XMLchars.EmptyXSLT_Result)) {
-                                    MessegeReceive_Log.error("[{}] Шаблон для XSLT-обработки Confirmation({})", Queue_Id, Message.MessageTemplate4Perform.getMsgAnswXSLT());
-                                    MessegeReceive_Log.error("[{}] Passed_Confirmation4AckAnswXSLT:{}", Queue_Id, ConvXMLuseXSLTerr);
-                                    MessegeReceive_Log.error("[{}] Ошибка преобразования XSLT для обработки Confirmation {}",Queue_Direction, Message.MsgReason.toString());
+                                    MessageReceive_Log.error("[{}] Шаблон для XSLT-обработки Confirmation({})", Queue_Id, Message.MessageTemplate4Perform.getMsgAnswXSLT());
+                                    MessageReceive_Log.error("[{}] Passed_Confirmation4AckAnswXSLT:{}", Queue_Id, ConvXMLuseXSLTerr);
+                                    MessageReceive_Log.error("[{}] Ошибка преобразования XSLT для обработки Confirmation {}",Queue_Direction, Message.MsgReason.toString());
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Ошибка преобразования XSLT для обработки Confirmation " + ConvXMLuseXSLTerr.toString() + " :" + Message.MsgReason.toString(), 3251,
-                                            MessegeReceive_Log);
+                                            MessageReceive_Log);
                                     return -51L;
 
                                 }
                                 Message.XML_MsgResponse.append(Passed_Confirmation4MsgAnswXSLT);
                              //.substring(XMLchars.xml_xml.length()) // НЕ берем после <?xml version="1.0" encoding="UTF-8"?>, Property.OMIT_XML_DECLARATION = "yes"
                                 if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                                    MessegeReceive_Log.warn("[{}] возврашаем от исходящего {} сообщения ({})", Queue_Id, Link_Queue_Id, Message.XML_MsgResponse);
-                                // Устанавливаеи признак завершения работы
-                                theadDataAccess.doUPDATE_MessageQueue_ExeIn2DelIN(Queue_Id, MessegeReceive_Log);
+                                    MessageReceive_Log.warn("[{}] возвращаем от исходящего {} сообщения ({})", Queue_Id, Link_Queue_Id, Message.XML_MsgResponse);
+                                // Устанавливаем признак завершения работы
+                                theadDataAccess.doUPDATE_MessageQueue_ExeIn2DelIN(Queue_Id, MessageReceive_Log);
                                 return  0L;
                             /////////////////////////////////////////////////
                         }
                     }
                     else {
-                        // Ругаемся, что исходяее сообщение не отработало за отведенное на это время
-                        Message.MsgReason.append("[" + Queue_Id + "] - исходящее сообщение (" + Link_Queue_Id +") не отработало за отведенное на это время (" + time4wait + ") с. [Msg_Status=3244]");
-                        MessegeReceive_Log.error("[{}] {}", Queue_Id, Message.MsgReason);
+                        // Ругаемся, что исходящее сообщение не отработало за отведенное на это время
+                        Message.MsgReason.append("[").append(Queue_Id).append("] - исходящее сообщение (").append(Link_Queue_Id).append(") не отработало за отведенное на это время (").append(time4wait).append(") с. [Msg_Status=3244]");
+                        MessageReceive_Log.error("[{}] {}", Queue_Id, Message.MsgReason);
                         theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, Message.MsgReason.toString(), 3244,
-                                MessegeReceive_Log);
+                                MessageReceive_Log);
                         return -51L;
 
                     }
@@ -820,8 +825,8 @@ public class PerfotmInputMessages {
 
                 // преобразовываем результат собственного обработчика (когда связанного OUT-сообщения нет)
                 if ( Message.MessageTemplate4Perform.getIsDebugged() ) {
-                    MessegeReceive_Log.warn("[{}] преобразовываем результат что: Confirmation`{}`", Queue_Id, Message.XML_MsgConfirmation );
-                    MessegeReceive_Log.warn("[{}] преобразовываем результат чем: getAckXSLT`{}`", Queue_Id, Message.MessageTemplate4Perform.getAckXSLT());
+                    MessageReceive_Log.warn("[{}] преобразовываем результат что: Confirmation`{}`", Queue_Id, Message.XML_MsgConfirmation );
+                    MessageReceive_Log.warn("[{}] преобразовываем результат чем: getAckXSLT`{}`", Queue_Id, Message.MessageTemplate4Perform.getAckXSLT());
                 }
                 if (Message.MessageTemplate4Perform.getAckXSLT() != null)
                 {
@@ -833,33 +838,33 @@ public class PerfotmInputMessages {
                                 Message.MessageTemplate4Perform.getAckXSLT(),  // через AckXSLT
                                 Message.MsgReason, // результат для MsgReason помещаем сюда
                                 ConvXMLuseXSLTerr,
-                                MessegeReceive_Log,
+                                MessageReceive_Log,
                                 Message.MessageTemplate4Perform.getIsDebugged());
                     } catch ( SaxonApiException exception ) {
-                        MessegeReceive_Log.error("[{}] {} XSLTExt-преобразователь Confirmation:{{}}", Queue_Id, Queue_Direction, Message.MessageTemplate4Perform.getAckXSLT());
+                        MessageReceive_Log.error("[{}] {} XSLTExt-преобразователь Confirmation:{{}}", Queue_Id, Queue_Direction, Message.MessageTemplate4Perform.getAckXSLT());
                         theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Ошибка преобразования XSLT для обработки Confirmation " + ConvXMLuseXSLTerr.toString() + " :" + Message.MessageTemplate4Perform.getAckXSLT(), 3249,
-                                MessegeReceive_Log);
+                                MessageReceive_Log);
                         return -52L;
                     }
                     if ( Passed_Confirmation4AckXSLT.equals(XMLchars.EmptyXSLT_Result))
                     {
-                        MessegeReceive_Log.error("[{}] Шаблон для XSLT-обработки Confirmation `{}`", Queue_Id, Message.MessageTemplate4Perform.getAckXSLT() );
-                        MessegeReceive_Log.error("[{}] Passed_Confirmation4AckXSLT:{}", Queue_Id, ConvXMLuseXSLTerr);
-                        MessegeReceive_Log.error("[{}] Ошибка преобразования XSLT для обработки Confirmation{}", Queue_Id, Message.MsgReason.toString());
+                        MessageReceive_Log.error("[{}] Шаблон для XSLT-обработки Confirmation `{}`", Queue_Id, Message.MessageTemplate4Perform.getAckXSLT() );
+                        MessageReceive_Log.error("[{}] Passed_Confirmation4AckXSLT:{}", Queue_Id, ConvXMLuseXSLTerr);
+                        MessageReceive_Log.error("[{}] Ошибка преобразования XSLT для обработки Confirmation{}", Queue_Id, Message.MsgReason.toString());
                         theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, "Ошибка преобразования XSLT для обработки Confirmation " + ConvXMLuseXSLTerr.toString() + " :" + Message.MsgReason.toString(), 3251,
-                                MessegeReceive_Log);
+                                MessageReceive_Log);
                         return -53L;
 
                     }
                     Message.XML_MsgResponse.append( Passed_Confirmation4AckXSLT );
                     //.substring(XMLchars.xml_xml.length()) // НЕ берем после <?xml version="1.0" encoding="UTF-8"?>, Property.OMIT_XML_DECLARATION = "yes"
                     if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                        MessegeReceive_Log.warn("[{}] возвращаем({})", Queue_Id, Message.XML_MsgResponse);
+                        MessageReceive_Log.warn("[{}] возвращаем({})", Queue_Id, Message.XML_MsgResponse);
                 }
                 else // Помещаем Без преобразования
                 {
                     if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                        MessegeReceive_Log.warn("[{}] Шаблон для XSLT-обработки Confirmation({})", Queue_Id, Message.MessageTemplate4Perform.getAckXSLT());
+                        MessageReceive_Log.warn("[{}] Шаблон для XSLT-обработки Confirmation({})", Queue_Id, Message.MessageTemplate4Perform.getAckXSLT());
                     Message.XML_MsgResponse.append(Message.XML_MsgConfirmation.toString());
                 }
 
@@ -872,92 +877,92 @@ public class PerfotmInputMessages {
                         if ( Message.MessageTemplate4Perform.getEnvelopeXSLTPost() != null ) { // 2) EnvelopeXSLTPost
                             if (!Message.MessageTemplate4Perform.getEnvelopeXSLTPost().isEmpty()) {
                                 if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                                    MessegeReceive_Log.info("[{}] Шаблон EnvelopeXSLTPost для пост-обработки({})", Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTPost());
+                                    MessageReceive_Log.info("[{}] Шаблон EnvelopeXSLTPost для пост-обработки({})", Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTPost());
                                 if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                                    MessegeReceive_Log.info("[{}] Envelope4XSLTPost:{}", Queue_Id, MessageUtils.PrepareEnvelope4XSLTPost(messageQueueVO, Message.XML_MsgConfirmation));
+                                    MessageReceive_Log.info("[{}] Envelope4XSLTPost:{}", Queue_Id, MessageUtils.PrepareEnvelope4XSLTPost(messageQueueVO, Message.XML_MsgConfirmation));
 
                                 String Passed_Envelope4XSLTPost;
                                 try {
                                     Passed_Envelope4XSLTPost= XMLutils.ConvXMLuseXSLT30( messageQueueVO.getQueue_Id(),
-                                            MessageUtils.PrepareEnvelope4XSLTPost( messageQueueVO, Message.XML_MsgConfirmation),  // Искуственный Envelope/Head/<Body>XML_MsgConfirmation</Body>
+                                            MessageUtils.PrepareEnvelope4XSLTPost( messageQueueVO, Message.XML_MsgConfirmation),  // Искусственный Envelope/Head/<Body>XML_MsgConfirmation</Body>
                                             Message.MessageTemplate4Perform.getEnvelopeXSLTPost_processor(), Message.MessageTemplate4Perform.getEnvelopeXSLTPost_xsltCompiler(), Message.MessageTemplate4Perform.getEnvelopeXSLTPost_xslt30Transformer(),
                                             Message.MessageTemplate4Perform.getEnvelopeXSLTPost(),  // через EnvelopeXSLTPost
                                             Message.MsgReason, // результат для MsgReason помещаем сюда
                                             ConvXMLuseXSLTerr,
-                                            MessegeReceive_Log,
+                                            MessageReceive_Log,
                                             Message.MessageTemplate4Perform.getIsDebugged());
                                 } catch ( SaxonApiException exception ) {
-                                    MessegeReceive_Log.error("{} [{}] XSLT-пост-преобразователь ответа:{{}}", Queue_Direction, Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTPost());
+                                    MessageReceive_Log.error("{} [{}] XSLT-пост-преобразователь ответа:{{}}", Queue_Direction, Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTPost());
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN( messageQueueVO.getQueue_Id(),
                                             "Ошибка преобразования XSLT для пост-обработки " + ConvXMLuseXSLTerr + " :" + Message.MessageTemplate4Perform.getEnvelopeXSLTPost(), 1235,
-                                              MessegeReceive_Log);
-                                    //ConcurrentQueue.addMessageQueueVO2queue(  messageQueueVO, null, null,  monitoringQueueVO, MessegeReceive_Log);
-                                    //ConcurrentQueue.addMessageQueueVO2queue(  messageQueueVO, MessageUtils.PrepareEnvelope4XSLTPost( messageQueueVO,  Message, MessegeReceive_Log),
-                                    //        "Ошибка преобразования XSLT для пост-обработки " + ConvXMLuseXSLTerr + " :" + Message.MessageTemplate4Perform.getEnvelopeXSLTPost(),  monitoringQueueVO, MessegeReceive_Log);
+                                              MessageReceive_Log);
+                                    //ConcurrentQueue.addMessageQueueVO2queue(  messageQueueVO, null, null,  monitoringQueueVO, MessageReceive_Log);
+                                    //ConcurrentQueue.addMessageQueueVO2queue(  messageQueueVO, MessageUtils.PrepareEnvelope4XSLTPost( messageQueueVO,  Message, MessageReceive_Log),
+                                    //        "Ошибка преобразования XSLT для пост-обработки " + ConvXMLuseXSLTerr + " :" + Message.MessageTemplate4Perform.getEnvelopeXSLTPost(),  monitoringQueueVO, MessageReceive_Log);
                                     return -101L;
                                 }
                                 if ( Passed_Envelope4XSLTPost.equals(XMLchars.EmptyXSLT_Result))
                                 {
-                                    MessegeReceive_Log.error("[{}] Шаблон для пост-обработки({})", Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTPost());
-                                    MessegeReceive_Log.error("[{}] Envelope4XSLTPost:{}", Queue_Id, MessageUtils.PrepareEnvelope4XSLTPost(messageQueueVO, Message.XML_MsgConfirmation));
-                                    MessegeReceive_Log.error("[{}] Ошибка преобразования XSLT для пост-обработки {}", Queue_Id, Message.MsgReason.toString());
+                                    MessageReceive_Log.error("[{}] Шаблон для пост-обработки({})", Queue_Id, Message.MessageTemplate4Perform.getEnvelopeXSLTPost());
+                                    MessageReceive_Log.error("[{}] Envelope4XSLTPost:{}", Queue_Id, MessageUtils.PrepareEnvelope4XSLTPost(messageQueueVO, Message.XML_MsgConfirmation));
+                                    MessageReceive_Log.error("[{}] Ошибка преобразования XSLT для пост-обработки {}", Queue_Id, Message.MsgReason.toString());
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(messageQueueVO.getQueue_Id(),
                                             "Ошибка преобразования XSLT для пост-обработки " + ConvXMLuseXSLTerr + " :" + Message.MsgReason.toString(), 1236,
-                                             MessegeReceive_Log);
+                                             MessageReceive_Log);
                                     return -102L;
 
                                 }
                                 /*
-                                final int resultSQL = //XmlSQLStatement.ExecuteSQLincludedXML( theadDataAccess, Passed_Envelope4XSLTPost, messageQueueVO, Message, MessegeReceive_Log);
-                                    XmlSQLStatement.ExecuteSQLincludedXML(theadDataAccess, false, null, Passed_Envelope4XSLTPost, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                                final int resultSQL = //XmlSQLStatement.ExecuteSQLincludedXML( theadDataAccess, Passed_Envelope4XSLTPost, messageQueueVO, Message, MessageReceive_Log);
+                                    XmlSQLStatement.ExecuteSQLincludedXML(theadDataAccess, false, null, Passed_Envelope4XSLTPost, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                                 */
                             int resultSQL;
                             if (Message.MessageTemplate4Perform.getIsExtSystemAccessPostExec()) // ExtSystemAccessPostExec для внешней системы
                             {
-                                ExtSystemDataConnection extSystemDataConnection = new ExtSystemDataConnection(Queue_Id, MessegeReceive_Log);
+                                ExtSystemDataConnection extSystemDataConnection = new ExtSystemDataConnection(Queue_Id, MessageReceive_Log);
                                 if ( extSystemDataConnection.ExtSystem_Connection == null ){
                                     Message.MsgReason.append("Ошибка на приёме сообщения - нет соединения с внешней базой данных (extSystemDataConnection return NULL), обратитесь к системному администратору !");
                                     return -33L;
                                 }
                                 resultSQL = XmlSQLStatement.ExecuteSQLincludedXML(theadDataAccess, true, extSystemDataConnection.ExtSystem_Connection ,
-                                                                                  Passed_Envelope4XSLTPost, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                                                                                  Passed_Envelope4XSLTPost, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
                                 try {  extSystemDataConnection.ExtSystem_Connection.close();
                                 } catch (SQLException e) {
-                                    MessegeReceive_Log.error("[{}] ExtSystem_Connection.close() fault:{}", Queue_Id, e.getMessage());
+                                    MessageReceive_Log.error("[{}] ExtSystem_Connection.close() fault:{}", Queue_Id, e.getMessage());
                                 }
                             }
                             else // запуск пост-обработчика в собственной БД
-                            resultSQL = XmlSQLStatement.ExecuteSQLincludedXML(theadDataAccess, false, null, Passed_Envelope4XSLTPost, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessegeReceive_Log);
+                            resultSQL = XmlSQLStatement.ExecuteSQLincludedXML(theadDataAccess, false, null, Passed_Envelope4XSLTPost, messageQueueVO, Message, Message.MessageTemplate4Perform.getIsDebugged(), MessageReceive_Log);
 
 
                                 if (resultSQL != 0) {
-                                    MessegeReceive_Log.error("[{}] Envelope4XSLTPost:{}", Queue_Id, MessageUtils.PrepareEnvelope4XSLTPost(messageQueueVO, Message.XML_MsgConfirmation));
-                                    MessegeReceive_Log.error("[{}] Ошибка ExecuteSQLinXML:{}", Queue_Id, Message.MsgReason.toString());
+                                    MessageReceive_Log.error("[{}] Envelope4XSLTPost:{}", Queue_Id, MessageUtils.PrepareEnvelope4XSLTPost(messageQueueVO, Message.XML_MsgConfirmation));
+                                    MessageReceive_Log.error("[{}] Ошибка ExecuteSQLinXML:{}", Queue_Id, Message.MsgReason.toString());
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(messageQueueVO.getQueue_Id(),
                                             "Ошибка ExecuteSQLinXML: " + Message.MsgReason.toString(), 1233,
-                                              MessegeReceive_Log);
+                                              MessageReceive_Log);
                                     return -103L;
                                 }
                                 else
                                 {if ( Message.MessageTemplate4Perform.getIsDebugged() )
-                                    MessegeReceive_Log.info("["+ Queue_Id +"] Исполнение (для пост-обработки) ExecuteSQLincludedXML() :=" + resultSQL );
+                                    MessageReceive_Log.info("[{}] Исполнение (для пост-обработки) ExecuteSQLincludedXML() :={}", Queue_Id, resultSQL);
                                 }
                             }
                             else
-                            {   // Нет EnvelopeXSLTPost - надо орать! прописан Java класс, а EnvelopeXSLTPost нет
-                                MessegeReceive_Log.error("[{}] В шаблоне для пост-обработки {} нет EnvelopeXSLTPost",Queue_Id , Message.MessageTemplate4Perform.getPropExeMetodPostExec());
+                            {   // Нет EnvelopeXSLTPost - надо орать! Прописан Java класс, а EnvelopeXSLTPost нет
+                                MessageReceive_Log.error("[{}] В шаблоне для пост-обработки {} нет EnvelopeXSLTPost",Queue_Id , Message.MessageTemplate4Perform.getPropExeMetodPostExec());
                                 theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(messageQueueVO.getQueue_Id(),
                                         "В шаблоне для пост-обработки " + Message.MessageTemplate4Perform.getPropExeMetodPostExec() + " нет EnvelopeXSLTPost", 1234,
-                                          MessegeReceive_Log);
+                                          MessageReceive_Log);
                                 return -104L;
                             }
                         }
                         else
                         { // Нет EnvelopeXSLTPost - надо орать!
-                            MessegeReceive_Log.error("[{}] В шаблоне для пост-обработки {} нет EnvelopeXSLTPost",Queue_Id , Message.MessageTemplate4Perform.getPropExeMetodPostExec());
+                            MessageReceive_Log.error("[{}] В шаблоне для пост-обработки {} нет EnvelopeXSLTPost",Queue_Id , Message.MessageTemplate4Perform.getPropExeMetodPostExec());
                             theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(messageQueueVO.getQueue_Id(),
                                     "В шаблоне для пост-обработки " + Message.MessageTemplate4Perform.getPropExeMetodPostExec() + " нет EnvelopeXSLTPost", 1237,
-                                      MessegeReceive_Log);
+                                      MessageReceive_Log);
                             return -105L;
                         }
                     }
@@ -979,31 +984,31 @@ public class PerfotmInputMessages {
 
                                 if ( is_NoWait4Sender )  //isNoWaitSender4MessageTypeURL_SOAP_Ack_2_Operation
                                 { long reading_Queue_Id =
-                                    MessageUtils.readMessage_QueueVO( Link_Queue_Id, message_4_SendQueueVO, Message_4_Send, theadDataAccess, Message.MessageTemplate4Perform.getIsDebugged() , MessegeReceive_Log );
+                                    MessageUtils.readMessage_QueueVO( Link_Queue_Id, message_4_SendQueueVO, Message_4_Send, theadDataAccess, Message.MessageTemplate4Perform.getIsDebugged() , MessageReceive_Log );
                                     if ( reading_Queue_Id < 0 )
                                     {   // Не найдена запись Link_Queue= - надо орать!
-                                        MessegeReceive_Log.error("[{}]  для пост-обработки {} не найдена запись Link_Queue={}", Queue_Id, Message.MessageTemplate4Perform.getPropExeMetodPostExec(), Link_Queue_Id);
+                                        MessageReceive_Log.error("[{}]  для пост-обработки {} не найдена запись Link_Queue={}", Queue_Id, Message.MessageTemplate4Perform.getPropExeMetodPostExec(), Link_Queue_Id);
                                         theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(messageQueueVO.getQueue_Id(),
                                                 "для пост-обработки " + Message.MessageTemplate4Perform.getPropExeMetodPostExec() + " не найдена запись Link_Queue=" + Link_Queue_Id, 1236,
-                                                MessegeReceive_Log);
+                                                MessageReceive_Log);
                                         return -107L;
                                     }
 
                                     try {
-                                        MessegeReceive_Log.warn("[{}] performQueueMessage4Send:{} record  locked, Msg_InfoStreamId={}", messageQueueVO.getQueue_Id(), messageQueueVO.getQueue_Id(), messageQueueVO.getMsg_InfoStreamId());
-                                        performQueueMessage4Send.performMessage( Message_4_Send, message_4_SendQueueVO, theadDataAccess, MessegeReceive_Log);
+                                        MessageReceive_Log.warn("[{}] performQueueMessage4Send:{} record  locked, Msg_InfoStreamId={}", messageQueueVO.getQueue_Id(), messageQueueVO.getQueue_Id(), messageQueueVO.getMsg_InfoStreamId());
+                                        performQueueMessage4Send.performMessage( Message_4_Send, message_4_SendQueueVO, theadDataAccess, MessageReceive_Log);
                                     } catch (Exception e) {
                                         System.err.println("performMessage Exception Queue_Id:[" + messageQueueVO.getQueue_Id() + "] for Link_Queue=" + Link_Queue_Id.toString() + " :" + e.getMessage());
                                         e.printStackTrace();
-                                        MessegeReceive_Log.error("[{}] performMessage Exception for Link_Queue={}: {}", messageQueueVO.getQueue_Id(), Link_Queue_Id.toString(), e.getMessage());
-                                        MessegeReceive_Log.error("[{}] performMessage Exception for Link_Queue={}что то пошло совсем не так...", messageQueueVO.getQueue_Id(), Link_Queue_Id.toString());
+                                        MessageReceive_Log.error("[{}] performMessage Exception for Link_Queue={}: {}", messageQueueVO.getQueue_Id(), Link_Queue_Id.toString(), e.getMessage());
+                                        MessageReceive_Log.error("[{}] performMessage Exception for Link_Queue={}что то пошло совсем не так...", messageQueueVO.getQueue_Id(), Link_Queue_Id.toString());
                                     }
                                 }
                                 else {
-                                    MessegeReceive_Log.error("[{}]  для пост-обработки {} не установлен признак is_NoWait4Sender={}", Queue_Id, Message.MessageTemplate4Perform.getPropExeMetodPostExec(), is_NoWait4Sender);
+                                    MessageReceive_Log.error("[{}]  для пост-обработки {} не установлен признак is_NoWait4Sender={}", Queue_Id, Message.MessageTemplate4Perform.getPropExeMetodPostExec(), is_NoWait4Sender);
                                     theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(messageQueueVO.getQueue_Id(),
                                             "для пост-обработки " + Message.MessageTemplate4Perform.getPropExeMetodPostExec() + " не найдена запись Link_Queue=" + Link_Queue_Id, 1237,
-                                            MessegeReceive_Log);
+                                            MessageReceive_Log);
                                     return -108L;
                                 }
                             }
@@ -1013,8 +1018,8 @@ public class PerfotmInputMessages {
 
                     }
                 }
-                // Устанавливаеи признак завершения работы
-                theadDataAccess.doUPDATE_MessageQueue_ExeIn2DelIN(Queue_Id, MessegeReceive_Log );
+                // Устанавливаем признак завершения работы
+                theadDataAccess.doUPDATE_MessageQueue_ExeIn2DelIN(Queue_Id, MessageReceive_Log );
 
                 break;
         }
@@ -1022,17 +1027,17 @@ public class PerfotmInputMessages {
     }
 
     private HttpClient getCloseableHttpClient( MessageQueueVO messageQueueVO, MessageDetails Message , boolean isPostExec,TheadDataAccess theadDataAccess,
-                                                       Logger MessegeReceive_Log) {
+                                                       Logger MessageReceive_Log) {
         // int ReadTimeoutInMillis = ApplicationProperties.ApiRestWaitTime * 1000;
         int ConnectTimeout = 5 ;
         SSLContext sslContext = MessageHttpSend.getSSLContext( Message.MsgReason );
         if ( sslContext == null ) {
-            MessegeReceive_Log.error("[{}] SSLContextBuilder fault: ({})", messageQueueVO.getQueue_Id(), Message.MsgReason.toString());
-            Message.MsgReason.append("Внутренняя Ошибка SSLContextBuilder fault: (" +  Message.MsgReason.toString() + ")" ) ;
+            MessageReceive_Log.error("[{}] SSLContextBuilder fault: ({})", messageQueueVO.getQueue_Id(), Message.MsgReason.toString());
+            Message.MsgReason.append("Внутренняя Ошибка SSLContextBuilder fault: (").append(Message.MsgReason.toString()).append(")");
 
             MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
                     "Внутренняя Ошибка SSLContextBuilder fault: (" +  Message.MsgReason.toString() + ")",
-                    null, MessegeReceive_Log);
+                    null, MessageReceive_Log);
             return null;
         }
         boolean IsDebugged = Message.MessageTemplate4Perform.getIsDebugged();
@@ -1046,7 +1051,7 @@ public class PerfotmInputMessages {
             PropPswd = Message.MessageTemplate4Perform.getPropPswdPostExec();
             isPreemptive = Message.MessageTemplate4Perform.getPreemptivePostExec();
 
-            MessegeReceive_Log.error("[{}] В шаблоне для пост-обработки `{}` не хватает параметров для Rest-HttpGet: " +
+            MessageReceive_Log.error("[{}] В шаблоне для пост-обработки `{}` не хватает параметров для Rest-HttpGet: " +
                             "getPropHostPostExec `{}` || getPropUserPostExec `{}` || getPropPswdPostExec `{}` || getPropUrlPostExec `{}` || getPreemptivePostExec `{}`",
                     messageQueueVO.getQueue_Id(), Message.MessageTemplate4Perform.getConfigPostExec(),
                     Message.MessageTemplate4Perform.getPropHostPostExec(), Message.MessageTemplate4Perform.getPropUserPostExec(), Message.MessageTemplate4Perform.getPropPswdPostExec(),
@@ -1059,7 +1064,7 @@ public class PerfotmInputMessages {
             isPreemptive = Message.MessageTemplate4Perform.getPreemptive();
         }
         if ( IsDebugged ) {
-            MessegeReceive_Log.info("[{}] try getCloseableHttpClient: PropUser=`{}` PropPswd=`{}` , isPreemptive=`{}`", messageQueueVO.getQueue_Id(), PropUser, PropPswd, isPreemptive);
+            MessageReceive_Log.info("[{}] try getCloseableHttpClient: PropUser=`{}` PropPswd=`{}` , isPreemptive=`{}`", messageQueueVO.getQueue_Id(), PropUser, PropPswd, isPreemptive);
         }
    try {
         if ( (PropUser!= null)
@@ -1069,7 +1074,7 @@ public class PerfotmInputMessages {
             RestPasswordAuthenticator restPasswordAuthenticator = new RestPasswordAuthenticator();
             Authenticator restApiPasswordAuthenticator  = restPasswordAuthenticator.getPasswordAuthenticator( PropUser, PropPswd );
             if ( IsDebugged ) {
-                MessegeReceive_Log.info("[{}] getCloseableHttpClient 4 Basic auth: PropUser=`{}` PropPswd=`{}`", messageQueueVO.getQueue_Id(), PropUser, PropPswd);
+                MessageReceive_Log.info("[{}] getCloseableHttpClient 4 Basic auth: PropUser=`{}` PropPswd=`{}`", messageQueueVO.getQueue_Id(), PropUser, PropPswd);
             }
             ApiRestHttpClient = HttpClient.newBuilder()
                     .authenticator( restApiPasswordAuthenticator )
@@ -1080,7 +1085,7 @@ public class PerfotmInputMessages {
         }
         else { // adding the header to the HttpRequest
             if ( IsDebugged )
-                MessegeReceive_Log.info("[{}] getCloseableHttpClient 4 Preemptive auth : PropUser=`{}` or isPreemptive= (`{}`)", messageQueueVO.getQueue_Id(), PropUser, isPreemptive);
+                MessageReceive_Log.info("[{}] getCloseableHttpClient 4 Preemptive auth : PropUser=`{}` or isPreemptive= (`{}`)", messageQueueVO.getQueue_Id(), PropUser, isPreemptive);
             ApiRestHttpClient = HttpClient.newBuilder()
                     .version(HttpClient.Version.HTTP_1_1)
                     .followRedirects(HttpClient.Redirect.ALWAYS)
@@ -1090,14 +1095,14 @@ public class PerfotmInputMessages {
 
      } catch ( Exception e)
       {
-          MessegeReceive_Log.error("[{}]  getCloseableHttpClient: httpClientBuilder.build() fault", messageQueueVO.getQueue_Id());
+          MessageReceive_Log.error("[{}]  getCloseableHttpClient: httpClientBuilder.build() fault", messageQueueVO.getQueue_Id());
               Message.MsgReason.append("Внутренняя Ошибка httpClientBuilder.build() fault");
 
               MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
                       "Внутренняя Ошибка getCloseableHttpClient: httpClientBuilder.build() fault",
-                      null, MessegeReceive_Log);
+                      null, MessageReceive_Log);
               return null;
-               // MessegeReceive_Log.error("["+ messageQueueVO.getQueue_Id()  +"] " + "Внутренняя ошибка - httpClientBuilder.build() не создал клиента. И ещё проблема с syncConnectionManager.shutdown()...");
+               // MessageReceive_Log.error("["+ messageQueueVO.getQueue_Id()  +"] " + "Внутренняя ошибка - httpClientBuilder.build() не создал клиента. И ещё проблема с syncConnectionManager.shutdown()...");
                // System.err.println("["+ messageQueueVO.getQueue_Id()  +"] " + "Внутренняя ошибка - httpClientBuilder.build() не создал клиента. И ещё проблема с syncConnectionManager.shutdown()..." + e.getMessage()); //e.printStackTrace();
       }
 

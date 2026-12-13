@@ -53,7 +53,7 @@ public class ServletApplication implements CommandLineRunner {
     @Autowired
     public TelegramProperties telegramProperties;
 
-    public static final String ApplicationName="*Receiver_BUS* v.6.11.27";
+    public static final String ApplicationName="*Receiver_BUS* v.6.12.13";
     public static String propJDBC;
     public static String propExtJDBC;
     private final Environment ApplicationEnv;
