@@ -1213,11 +1213,11 @@ public class MessageUtils {
                 }
                 rs.close();
             } catch (Exception e) {
-                MessegeReceive_Log.error(e.getMessage());
-                System.err.println("["+ Queue_Id +"] select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: " + e.getMessage());
+                // MessegeReceive_Log.error(e.getMessage());
+                System.err.println("["+ Queue_Id +"] select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: " + sStackTrace.strInterruptedException(e));
                 //e.printStackTrace();
                 MessegeReceive_Log.error("[{}] select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: {} что то пошло совсем не так...",
-                                                Queue_Id, e.getMessage());
+                                                Queue_Id, sStackTrace.strInterruptedException(e) );
                 return false;
             }
             if ( Queue_Direction != null)
@@ -1242,10 +1242,10 @@ public class MessageUtils {
             }
             rs.close();
         } catch (Exception e) {
-            MessegeReceive_Log.error(e.getMessage());
-            System.err.println("["+ Queue_Id +"] isLink_Queue_Finish(): select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: " + e.getMessage() + " что то пошло совсем не так...");
-            e.printStackTrace();
-            MessegeReceive_Log.error("[{}] select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: {} что то пошло совсем не так...", Queue_Id, e.getMessage());
+            // MessegeReceive_Log.error(e.getMessage());
+            System.err.println("["+ Queue_Id +"] isLink_Queue_Finish(): select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: " + sStackTrace.strInterruptedException(e) + " что то пошло совсем не так...");
+            // e.printStackTrace();
+            MessegeReceive_Log.error("[{}] select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: {} что то пошло совсем не так...", Queue_Id, sStackTrace.strInterruptedException(e));
             return false;
         }
         if ( Queue_Direction != null)
@@ -1267,7 +1267,6 @@ public class MessageUtils {
                         org.apache.commons.lang3.StringEscapeUtils.escapeXml10(
                                 stripNonValidXMLCharacters(rs.getString("Msg_Reason"))
                         )
-
                 );
                 if ( isDebugged )
                     MessegeReceive_Log.info("[{}] get_Link_Queue_Finish:{} Msg_status:[ {}] Msg_Reason={}] Msg_Result={}", Queue_Id,
@@ -1280,7 +1279,7 @@ public class MessageUtils {
             //MessegeReceive_Log.error(e.getMessage());
             System.err.println("["+ Queue_Id +"] get_Link_Queue_Finish(): select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: " + e.getMessage() + " что то пошло совсем не так...");
             e.printStackTrace();
-            MessegeReceive_Log.error("[{}] get_Link_Queue_Finish(): select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: {} что то пошло совсем не так...", Queue_Id, e.getMessage());
+            MessegeReceive_Log.error("[{}] get_Link_Queue_Finish(): select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: {} что то пошло совсем не так...", Queue_Id, sStackTrace.strInterruptedException(e));
             return null;
         }
         if ( Queue_Direction != null)
@@ -1305,9 +1304,9 @@ public class MessageUtils {
             }
             rs.close();
         } catch (Exception e) {
-            MessegeReceive_Log.error(e.getMessage());
+            //MessegeReceive_Log.error(e.getMessage());
             System.err.println("Queue_Id=[" + Queue_Id + "] get_SelectLink_msg_InfostreamId() select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault " + sStackTrace.strInterruptedException(e));
-            MessegeReceive_Log.error("[{}] get_SelectLink_msg_InfostreamId() select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: {} что то пошло совсем не так...", Queue_Id, e.getMessage());
+            MessegeReceive_Log.error("[{}] get_SelectLink_msg_InfostreamId(): select Queue_Direction from MESSAGE_QUEUE q Where  Q.queue_id = ? fault: {} что то пошло совсем не так...", Queue_Id, sStackTrace.strInterruptedException(e));
             return -2;
         }
 
@@ -1326,11 +1325,13 @@ public class MessageUtils {
                 if ( isDebugged )
                     MessegeReceive_Log.info("[{}] get_SelectLink_Queue_Id:{}", Queue_Id, rs.getLong("Link_Queue_Id"));
                 if ( Link_Queue_Id == 0L ) Link_Queue_Id = null;
+                // Если Link_Queue_Id не положительное число, значит ссылки на Message_Queue по Queue_Id нет
+                 messageQueueVO.setLink_Queue_Id( Link_Queue_Id );
             }
             rs.close();
         } catch (Exception e) {
             System.err.println("Queue_Id=[" + Queue_Id + "] :" + theadDataAccess.SELECT_Link_Queue_Id + "fault " + sStackTrace.strInterruptedException(e));
-            MessegeReceive_Log.error("[{}] {}fault {} что то пошло совсем не так...", Queue_Id, theadDataAccess.SELECT_Link_Queue_Id, e.getMessage());
+            MessegeReceive_Log.error("[{}] {} fault {} что то пошло совсем не так...", Queue_Id, theadDataAccess.SELECT_Link_Queue_Id, sStackTrace.strInterruptedException(e));
             return Link_Queue_Id;
         }
             return Link_Queue_Id;

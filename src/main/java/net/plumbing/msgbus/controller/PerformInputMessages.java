@@ -1115,5 +1115,76 @@ public class PerformInputMessages {
         client.getConnectionManager().getSchemeRegistry().register(sch);
     }
 */
+// Собирает ответ для дубликата ТЕМИ ЖЕ ветками, что и performMessage:
+//   A) Link_Queue_Id != null, !NoWait4Sender, есть AckAnswXSLT -> Confirmation порождённого OUT (по Link_Queue_Id) + AckAnswXSLT
+//   B) Link_Queue_Id != null, есть PostExec + MsgAnswXSLT + ExeMetodPostExec -> Confirmation, перезаписанный post-обработчиком
+//      (в performMessage он читается по ЕГО Queue_Id, строка 771) + MsgAnswXSLT
+//   C) иначе (в т.ч. Link_Queue_Id == null) -> Confirmation самого сообщения + AckXSLT
+// ownerQueueId / ownerLinkQueueId - Queue_Id и Link_Queue_Id ПЕРВОГО экземпляра сообщенгия (из записи кеша).
+// Возврат: 0 - XML_MsgResponse заполнен; < 0 - ответ получить не удалось (вызывающий обработает запрос заново).
+
+    private enum DupXslt { ACK, ACK_ANSW, MSG_ANSW }
+
+    public long performDuplicate(MessageDetails Message, MessageQueueVO messageQueueVO, TheadDataAccess theadDataAccess,
+                                 long ownerQueueId, Long ownerLinkQueueId,
+                                 StringBuilder ConvXMLuseXSLTerr, Logger MessageReceive_Log) {
+        long Queue_Id = messageQueueVO.getQueue_Id();
+
+        int Template_Id = MessageRepositoryHelper.look4MessageTemplateVO_2_Perform(Queue_Id, messageQueueVO.getOperation_Id(),
+                messageQueueVO.getMsgDirection_Id(), messageQueueVO.getSubSys_Cod(), MessageReceive_Log);
+        if ( Template_Id < 0 ) return -71L;
+        MessageTemplate4Perform tpl = new MessageTemplate4Perform(MessageTemplate.AllMessageTemplate.get(Template_Id), Queue_Id, MessageReceive_Log);
+
+        long readFrom_MessageQueueId = ownerQueueId;      // чей Confirmation читать ( по умолчанию Confirmation
+        DupXslt xslt = DupXslt.ACK;
+
+        if ( ownerLinkQueueId != null ) {  // у первого экземпляра было связанное OUT-сообщение
+            boolean is_NoWait4Sender = MessageRepositoryHelper.isNoWaitSender4MessageTypeURL_SOAP_Ack_2_Operation(
+                    Queue_Id, messageQueueVO.getOperation_Id(), MessageReceive_Log);
+            if ( !is_NoWait4Sender && tpl.getAckAnswXSLT() != null ) {            // A
+                readFrom_MessageQueueId = ownerLinkQueueId;
+                xslt = DupXslt.ACK_ANSW;
+            }
+            else if ( tpl.getConfigPostExec() != null && tpl.getMsgAnswXSLT() != null
+                    && tpl.getPropExeMetodPostExec() != null ) {                // B
+                xslt = DupXslt.MSG_ANSW;
+            }
+        }
+
+        // ReadConfirmation очищает Message.XML_MsgConfirmation и помещает туда Confirmation, считанный из БД
+        if ( MessageUtils.ReadConfirmation(theadDataAccess, readFrom_MessageQueueId, Message, MessageReceive_Log) < 1 ) return -72L;
+
+        Message.XML_MsgResponse.setLength(0);
+        String passed;
+        try {
+            passed = dupTransform(xslt, tpl, Queue_Id, Message, ConvXMLuseXSLTerr, MessageReceive_Log);
+        } catch ( SaxonApiException e ) {
+            return -73L;
+        }
+        if ( passed == null || passed.equals(XMLchars.EmptyXSLT_Result) ) return -73L;
+        Message.XML_MsgResponse.append(passed);
+        return 0L;
+    }
+
+    private String dupTransform(DupXslt k, MessageTemplate4Perform t, Long Queue_Id, MessageDetails Message,
+                                StringBuilder ConvXMLuseXSLTerr, Logger log) throws SaxonApiException {
+        String confirmation = Message.XML_MsgConfirmation.toString();
+        switch ( k ) {
+            case ACK_ANSW:
+                return XMLutils.ConvXMLuseXSLT30(Queue_Id, confirmation,
+                        t.getAckAnswXSLT_processor(), t.getAckAnswXSLT_xsltCompiler(), t.getAckAnswXSLT_xslt30Transformer(),
+                        t.getAckAnswXSLT(), Message.MsgReason, ConvXMLuseXSLTerr, log, t.getIsDebugged());
+            case MSG_ANSW:
+                return XMLutils.ConvXMLuseXSLT30(Queue_Id, confirmation,
+                        t.getMsgAnswXSLT_processor(), t.getMsgAnswXSLT_xsltCompiler(), t.getMsgAnswXSLT_xslt30Transformer(),
+                        t.getMsgAnswXSLT(), Message.MsgReason, ConvXMLuseXSLTerr, log, t.getIsDebugged());
+            default: // ACK
+                if ( t.getAckXSLT() == null ) return confirmation;   // как в performMessage: без преобразования
+                return XMLutils.ConvXMLuseXSLT30(Queue_Id, confirmation,
+                        t.getAckXSLT_processor(), t.getAckXSLT_xsltCompiler(), t.getAckXSLT_xslt30Transformer(),
+                        t.getAckXSLT(), Message.MsgReason, ConvXMLuseXSLTerr, log, t.getIsDebugged());
+        }
+    }
+
 
 }

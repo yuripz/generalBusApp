@@ -10,6 +10,9 @@ import net.plumbing.msgbus.model.MessageTemplate;
 import net.plumbing.msgbus.threads.TheadDataAccess;
 import net.plumbing.msgbus.threads.utils.MessageUtils;
 import net.plumbing.msgbus.threads.utils.XMLutils;
+import net.plumbing.msgbus.common.XMLchars;
+import net.plumbing.msgbus.threads.utils.MessageRepositoryHelper;
+import net.plumbing.msgbus.idempotency.IdempotencyService;
 import net.sf.saxon.s9api.Processor;
 import net.sf.saxon.s9api.SaxonApiException;
 import net.sf.saxon.s9api.Xslt30Transformer;
@@ -39,7 +42,7 @@ public class MessageReceiveTask
 
 
    // @Scheduled(initialDelay = 100, fixedRate = 1000)
-    public Long  ProcessInputMessage(Integer Interface_id , MessageDetails Message, // контейнер сообщения для обработкиMessage.XML_MsgInput - заполнен входящими данными <Envelope/>
+    public Long  ProcessInputMessage(Integer Interface_id , MessageDetails Message, // контейнер сообщения для обработки Message.XML_MsgInput - заполнен входящими данными <Envelope/>
                                      int MessageTemplateVOkey, // индекс интерфейсного Шаблона
                                      boolean isInterfaceDebugged) {
         /// boolean is_Interface
@@ -167,10 +170,10 @@ public class MessageReceiveTask
 
                 }
                 catch (Exception e) {
-                    System.err.println( "Queue_Id["+ messageQueueVO.getQueue_Id() + "]  Exception: " + e.getMessage());
-                    // e.printStackTrace();
-                    MessegeReceive_Log.error(Queue_Direction + "fault: [" + messageQueueVO.getQueue_Id() + "]" + "Soap_HeaderRequest2messageQueueVO: " + sStackTrace.strInterruptedException(e));
-                    Message.MsgReason.append("Ошибка при получении необходимых значений из заголовка, построенного XSLT из сообщения: " + Message.XML_MsgClear.toString() + ", fault: " + sStackTrace.strInterruptedException(e));
+                    //System.err.println( "Queue_Id["+ messageQueueVO.getQueue_Id() + "]  Exception: " + e.getMessage());
+                    //e.printStackTrace();
+                    MessegeReceive_Log.error("[{}]  {}: Soap_HeaderRequest2messageQueueVO fault: {}", messageQueueVO.getQueue_Id(), Queue_Direction, sStackTrace.strInterruptedException(e));
+                    Message.MsgReason.append("Ошибка при получении необходимых значений из заголовка, построенного XSLT из сообщения: ").append(Message.XML_MsgClear.toString()).append(", fault: ").append(sStackTrace.strInterruptedException(e));
 
                     MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
                             "Ошибка при получении необходимых значений из заголовка, построенного XSLT из сообщения: " + Message.XML_MsgClear.toString(),
@@ -185,9 +188,9 @@ public class MessageReceiveTask
                     try {
                         XMLutils.Soap_XMLDocument2messageQueueVO(Message.Input_Header_Context, messageQueueVO, MessegeReceive_Log);
                     } catch (Exception e) {
-                        System.err.println("Queue_Id [" + messageQueueVO.getQueue_Id() + "]  Exception");
+                        System.err.println("Queue_Id [" + Queue_Id + "]  Exception");
                         e.printStackTrace();
-                        MessegeReceive_Log.error("[" + messageQueueVO.getQueue_Id() + "]" + "Soap_HeaderRequest2messageQueueVO: (" +  Message.XML_MsgClear.toString() + ") fault " + sStackTrace.strInterruptedException(e));
+                        MessegeReceive_Log.error("[{}] Soap_HeaderRequest2messageQueueVO: ({}) fault {}", Queue_Id, Message.XML_MsgClear.toString(), sStackTrace.strInterruptedException(e));
                         Message.MsgReason.append("Ошибка при получении необходимых значений из заголовка, полученного в сообщении: " + Queue_Direction + ", fault: ").append(sStackTrace.strInterruptedException(e));
 
                         MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
@@ -199,7 +202,7 @@ public class MessageReceiveTask
                     }
                 }
                 else {
-                    MessegeReceive_Log.error("[" + messageQueueVO.getQueue_Id() + "]" + "Soap_XMLDocument2messageQueueVO: (" +  Message.XML_MsgClear.toString() + ") fault " );
+                    MessegeReceive_Log.error("[{} ] Soap_XMLDocument2messageQueueVO: Ошибка при получении необходимых значений из заголовка, построенного XSLT из сообщения (`{}`) Input_Header_Context == null  ", messageQueueVO.getQueue_Id(), Message.XML_MsgClear.toString() );
                     Message.MsgReason.append("Не был найдет элемент 'Context' - Ошибка при получении необходимых значений из заголовка, построенного XSLT из сообщения (: ").append(Message.XML_MsgClear.toString()).append(")");
 
                     MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
@@ -217,9 +220,9 @@ public class MessageReceiveTask
                 try {
                     XMLutils.Soap_XMLDocument2messageQueueVO(Message.Input_Header_Context, messageQueueVO, MessegeReceive_Log);
                 } catch (Exception e) {
-                    System.err.println("Queue_Id [" + messageQueueVO.getQueue_Id() + "]  Exception");
+                    System.err.println("Queue_Id [" + Queue_Id + "]  Exception");
                     e.printStackTrace();
-                    MessegeReceive_Log.error("[{}] Soap_HeaderRequest2messageQueueVO: ({}) fault {}", messageQueueVO.getQueue_Id(), Message.XML_MsgClear.toString(), sStackTrace.strInterruptedException(e));
+                    MessegeReceive_Log.error("[{}] Soap_HeaderRequest2messageQueueVO: ({}) fault {}", Queue_Id, Message.XML_MsgClear.toString(), sStackTrace.strInterruptedException(e));
                     Message.MsgReason.append("Ошибка при получении необходимых значений из заголовка, полученного в сообщении: " + Queue_Direction + ", fault: ").append(sStackTrace.strInterruptedException(e));
 
                     MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
@@ -231,7 +234,7 @@ public class MessageReceiveTask
                 }
             }
             else {
-                MessegeReceive_Log.error("[{}] Soap_XMLDocument2messageQueueVO: ({}) fault ", messageQueueVO.getQueue_Id(), Message.XML_MsgClear.toString());
+                MessegeReceive_Log.error("[{}] Soap_XMLDocument2messageQueueVO: ({}) fault ", Queue_Id, Message.XML_MsgClear.toString());
                 Message.MsgReason.append("Не был найдет элемент 'Context' - Ошибка при получении необходимых значений из заголовка, построенного XSLT из сообщения (: ").append(Message.XML_MsgClear.toString()).append(")");
 
                 MessageUtils.ProcessingIn2ErrorIN(messageQueueVO, Message, theadDataAccess,
@@ -243,28 +246,99 @@ public class MessageReceiveTask
         }
 
         Message.XML_MsgResponse.setLength(0); Message.XML_MsgResponse.trimToSize();
-            // создание Http-клиента перенеено в PerfotmInputMessagesюperformMessage()
+            // создание Http-клиента перенесено в PerfotmInputMessages.performMessage()
 
-        PerformInputMessages Perfotmer = new PerformInputMessages();
+        // ---- ИДЕМПОТЕНТНОСТЬ. Ключ считаем ДО ReInitMessageDetails(): он обнуляет XML_MsgClear ----
+        //final String ERRIN = XMLchars.DirectERRIN;   // если есть константа в XMLchars - возьмите её
+        String idempotencyKey4Store = null;          // != null <=> мы владелец ключа и обязаны сделать complete() или release()
+        if ( IdempotencyService.isEnabled() ) {
+            MessegeReceive_Log.warn("[{}] TryIdempotencyService: ({}): getQueue_Direction=`{}`, XML_MsgClear=`{}`, Operation_Id={}, isNoConfirmation4MessageTypeURL_SOAP_Ack_2_Operation=`{}`",
+                    Queue_Id, IdempotencyService.isEnabled(),
+                    messageQueueVO.getQueue_Direction(),
+                    Message.XML_MsgClear.toString(), messageQueueVO.getOperation_Id(),
+                    MessageRepositoryHelper.isNoConfirmation4MessageTypeURL_SOAP_Ack_2_Operation(messageQueueVO.getOperation_Id(), MessegeReceive_Log));
+            if (IdempotencyService.isEnabled()
+                    && XMLchars.DirectNEWIN.equals(messageQueueVO.getQueue_Direction())
+                    && !Message.XML_MsgClear.isEmpty()
+                    // (1) тип сообщения с NoConfirmation (Confirmation только в памяти) - прикладную часть вызываем всегда
+                    && !MessageRepositoryHelper.isNoConfirmation4MessageTypeURL_SOAP_Ack_2_Operation(messageQueueVO.getOperation_Id(), MessegeReceive_Log)) {
+                final String hzRecordKey = IdempotencyService.key(messageQueueVO.getOperation_Id(), messageQueueVO.getSubSys_Cod(), Message.XML_MsgClear);
+                try {
+                    IdempotencyService.Acquire acq = IdempotencyService.tryAcquire(hzRecordKey, Queue_Id);
+                    if (acq.entry() != null)
+                        MessegeReceive_Log.warn("[{}] IdempotencyService.tryAcquire: ({}): acq.outcome=`{}`, acq.entry.ownerQueueId=`{}`, , acq.entry.linkQueueId=`{}`, acq.entry.state=`{}`",
+                                Queue_Id, hzRecordKey, acq.outcome(), acq.entry().ownerQueueId(), acq.entry().linkQueueId(), acq.entry().state().toString());
+                    else
+                        MessegeReceive_Log.warn("[{}] IdempotencyService.tryAcquire: ({}): acq.outcome=`{}`, acq.entry == null ",
+                                Queue_Id, hzRecordKey, acq.outcome());
+                    ;
+                    switch (acq.outcome()) {
+
+                        case DUPLICATE_DONE: {
+                            // (3) ответ берём из БД (Confirmation первого экземпляра), а не из кеша
+                            long rc = new PerformInputMessages().performDuplicate(Message, messageQueueVO, theadDataAccess,
+                                    acq.entry().ownerQueueId(), acq.entry().linkQueueId(), ConvXMLuseXSLTerr, MessegeReceive_Log);
+                            if (rc == 0L) {
+                                MessegeReceive_Log.warn("[{}] дубликат запроса, ответ собран из Confirmation [{}]", Queue_Id, acq.entry().ownerQueueId());
+                                theadDataAccess.doUPDATE_MessageQueue_ExeIn2DelIN(Queue_Id, MessegeReceive_Log); // закрываем дубль-запись очереди
+                                return 0L;
+                            }
+                            // Confirmation первого экземпляра не найден (очищен?) - запись устарела, обрабатываем заново
+                            MessegeReceive_Log.warn("[{}] дубликат: ответ [{}] из БД не получен (rc={}), обрабатываем заново", Queue_Id, acq.entry().ownerQueueId(), rc);
+                            IdempotencyService.invalidate(hzRecordKey);
+                            break;      // idemKey остаётся null - этот запрос в кеш не пишем
+                        }
+                        case BUSY: {
+                            String reason = "Дубликат запроса: первый экземпляр [" + acq.entry().ownerQueueId() + "] ещё обрабатывается";
+                            MessegeReceive_Log.warn("[{}] {}", Queue_Id, reason);
+                            Message.MsgReason.append(reason);
+                            theadDataAccess.doUPDATE_MessageQueue_In2ErrorIN(Queue_Id, reason, 3409, MessegeReceive_Log); // код - на ваше усмотрение
+                            return 15L;  // подберите под вашего вызывающего
+                        }
+                        default:        // FIRST
+                            idempotencyKey4Store = hzRecordKey;
+                    }
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    MessegeReceive_Log.error("[{}] ожидание идемпотентного ключа прервано, обрабатываем без идемпотентности", Queue_Id);
+                } catch (Exception e) { // Hazelcast недоступен - fail-open
+                    MessegeReceive_Log.error("[{}] idempotency недоступна, обрабатываем без неё: {}", Queue_Id, e.getMessage());
+                }
+            }
+        } // если идемпотентность активизирована в IdempotencyService.isEnabled()
+
+        PerformInputMessages Performer = new PerformInputMessages();
         Message.ReInitMessageDetails() ; // sslContext, httpClientBuilder, null, ApiRestHttpClient );
             try {
 
                 // Обрабатываем сообщение!
-                Function_Result = Perfotmer.performMessage(Message, messageQueueVO, theadDataAccess,
+                Function_Result = Performer.performMessage(Message, messageQueueVO, theadDataAccess,
                                                              ConvXMLuseXSLTerr,  isInterfaceDebugged, MessegeReceive_Log );
+                // (2) кешируем только успех без прикладной ошибки; ERRIN - при повторе прикладная часть вызывается снова
+                if ( idempotencyKey4Store != null &&
+                        Function_Result == 0L &&
+                        !XMLchars.DirectERRIN.equals(messageQueueVO.getQueue_Direction()) )
+                {
+                    // getLink_Queue_Id() возвращает Long: null - связанного сообщения нет
+                    IdempotencyService.complete(idempotencyKey4Store, Queue_Id, messageQueueVO.getLink_Queue_Id()); // Link_Queue_Id первого экземпляра - для ответа дубликатам
+                    idempotencyKey4Store = null;   // владение передано записи DONE
+                }
 
-        }
+
+            }
         catch (Exception e) {
             System.err.println( "performMessage Exception Queue_Id:[" + messageQueueVO.getQueue_Id() + "] " +e.getMessage());
             e.printStackTrace();
-            MessegeReceive_Log.error("performMessage Exception Queue_Id:[" + messageQueueVO.getQueue_Id() + "] " +e.getMessage());
-            MessegeReceive_Log.error( "что то пошло совсем не так...");
+            MessegeReceive_Log.error("[{}] performMessage Exception Queue_Id: {}", messageQueueVO.getQueue_Id(), e.getMessage());
+            MessegeReceive_Log.error("[{}] что то пошло совсем не так...", messageQueueVO.getQueue_Id());
             MessageUtils.ProcessingIn2ErrorIN(  messageQueueVO, Message,  theadDataAccess,
                     "performMessage Exception fault:"  + e.getMessage() + " " + Message.XML_MsgClear.toString()  ,
                     null ,  MessegeReceive_Log);
-            //  создание Http-клиента перенеено в PerfotmInputMessagesюperformMessage()
-
         }
+            finally {
+                if ( idempotencyKey4Store != null ) IdempotencyService.release(idempotencyKey4Store, Queue_Id);  // ошибка / ERRIN / исключение - клиент сможет повторить
+            }
+
 
         return Function_Result.longValue(); // messageQueueVO.getQueue_Id();
     }

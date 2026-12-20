@@ -1230,7 +1230,7 @@ public class MessageHttpSend {
             restResponseStatus = RestResponseGet.statusCode(); //500; //RestResponseGet.statusCode();
 
             if ( messageTemplate4Perform.getIsDebugged() )
-                MessageSend_Log.info("[" + Queue_Id + "] WebRestExec.GET(" + webEndPointUrl + ") httpStatus=[" + restResponseStatus + "] RestResponse=(`" + RestResponse + "`)");
+                MessageSend_Log.info("[{}] WebRestExec.GET({}) httpStatus=[{}] RestResponse=(`{}`)", Queue_Id, webEndPointUrl, restResponseStatus, RestResponse);
         return RestResponse;
     }
 

@@ -28,6 +28,8 @@ import net.plumbing.msgbus.model.MessageType;
 import net.plumbing.msgbus.mq.ActiveMQService;
 import net.plumbing.msgbus.mq.StoreMQpooledConnectionFactory;
 import net.plumbing.msgbus.threads.JMSReceiveTask;
+import net.plumbing.msgbus.idempotency.*;
+import com.hazelcast.core.HazelcastInstance;
 
 import jakarta.annotation.PostConstruct;
 import java.net.InetAddress;
@@ -53,7 +55,7 @@ public class ServletApplication implements CommandLineRunner {
     @Autowired
     public TelegramProperties telegramProperties;
 
-    public static final String ApplicationName="*Receiver_BUS* v.6.12.13";
+    public static final String ApplicationName="*Receiver_BUS* v.6.12.17";
     public static String propJDBC;
     public static String propExtJDBC;
     private final Environment ApplicationEnv;
@@ -379,15 +381,9 @@ public class ServletApplication implements CommandLineRunner {
         String CurrentTimeString;
         Long timeToReInit;
 
-        // Установаливем "техническое соединение" , что бы считать конфигурацию из БД в public static HashMap'Z
-        /* Postgre don't make Monitoring_Connection
-        AppendDataAccess.make_Monitoring_Connection( dbLoggingProperties.getdataSourceClassName(),
-                dbLoggingProperties.getjdbcUrl(),
-                dbLoggingProperties.getmntrDbLogin(),
-                dbLoggingProperties.getmntrDbPasswd(),
-                AppThead_log
-        );
-        */
+        // Один встроенный (embedded) экземпляр Hazelcast в приложении. Без Spring-аннотаций.
+ HazelcastInstance hzInstance = HazelcastConfig.createInstance("msgbus", 100_000);
+ IdempotencyService.init(hzInstance, 120, 3600, 30_000);
 
         for (;;) {
 

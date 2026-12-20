@@ -21,6 +21,7 @@ public class MessageQueueVO {
     protected java.sql.Timestamp    Prev_Msg_Date;
     protected java.sql.Timestamp    Queue_Create_Date;
     protected long    Perform_Object_Id;
+    protected Long Link_Queue_Id;  //  идентификатор связанного сообщения
 
     public void setMessageQueue(
             long    Queue_Id,
@@ -63,6 +64,7 @@ public class MessageQueueVO {
         this.Prev_Msg_Date  =     Prev_Msg_Date;
         this.Queue_Create_Date = Queue_Create_Date;
         this.Perform_Object_Id = Perform_Object_Id;
+        this.Link_Queue_Id = null;
     }
     public String toSring () {
         return ( "Queue_Id=" +   Queue_Id +
@@ -116,6 +118,8 @@ public class MessageQueueVO {
     public String getMsg_Reason() { return this.Msg_Reason; }
     public String getMsg_Type_own() { return this.Msg_Type_own; }
     public String getMsg_Result() { return this.Msg_Result; }
+    public Long getLink_Queue_Id() { return this.Link_Queue_Id; };
+    public void setLink_Queue_Id( Long pLink_Queue_Id) { this.Link_Queue_Id= pLink_Queue_Id; }
     public String getPrev_Queue_Direction()  { return this.Prev_Queue_Direction; }
     public  long  getPerform_Object_Id()  { return this.Perform_Object_Id; }
     public  java.sql.Timestamp  getMsg_Date() { return ( this.Msg_Date);} // Дата последнего изменения статуса
